@@ -13,3 +13,7 @@ apps/web/e2e/shots/
 next-env.d.ts
 node_modules/
 supabase/.temp/
+
+# Lo genera «next dev»
+apps/web/AGENTS.md
+apps/web/CLAUDE.md
