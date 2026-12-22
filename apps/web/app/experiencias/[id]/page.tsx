@@ -94,13 +94,14 @@ function MissionPanel({ mission, done, onSubmit }: { mission: Mission; done: boo
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [fb, setFb] = useState<{ passed: boolean; feedback: Feedback[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   return (
     <section className="card mt-6 p-5" data-testid="mission">
       <h3 className="text-xl font-semibold">{mission.title} {done && <span className="ui chip bg-emerald-100 text-emerald-900">completada</span>}</h3>
       <p className="ui muted text-sm">{mission.objective}</p>
       <form className="mt-4 space-y-5" onSubmit={async (e) => {
-        e.preventDefault(); setBusy(true);
-        try { setFb(await onSubmit(answers)); } finally { setBusy(false); }
+        e.preventDefault(); setBusy(true); setErr(null);
+        try { setFb(await onSubmit(answers)); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
       }}>
         {mission.questions.map((q, qi) => {
           const f = fb?.feedback.find((x) => x.question_id === q.id);
@@ -113,10 +114,11 @@ function MissionPanel({ mission, done, onSubmit }: { mission: Mission; done: boo
                     <input type="radio" name={q.id} value={oi} checked={answers[q.id] === oi} onChange={() => setAnswers({ ...answers, [q.id]: oi })} required /> {o}
                   </label>))}
               </div>
-              {f && <p className={`ui mt-2 text-sm ${f.correct ? "text-emerald-700" : "text-rose-700"}`} data-testid="feedback">{f.correct ? "Correcto." : "No es correcto."} {f.explanation}</p>}
+              {f && <p className={`ui mt-2 text-sm ${f.correct ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}`} data-testid="feedback">{f.correct ? "Correcto." : "No es correcto."} {f.explanation}</p>}
             </fieldset>);
         })}
         <button className="btn btn-primary" disabled={busy} data-testid="submit-mission">Comprobar respuestas</button>
+        {err && <p role="alert" className="ui text-sm text-rose-700 dark:text-rose-400">No se pudo comprobar: {err}</p>}
         {fb && <p className="ui text-sm font-semibold" role="status" data-testid="mission-result">{fb.passed ? "¡Misión superada! Nueva etapa desbloqueada." : "Aún no: revisa las fuentes de cada evento y vuelve a intentarlo."}</p>}
       </form>
     </section>
@@ -159,11 +161,15 @@ export default function ExperiencePage() {
     setSpeaking(claimId); window.speechSynthesis.speak(u);
   }, [claims, speaking]);
 
+  const [exportErr, setExportErr] = useState<string | null>(null);
   const download = async (format: "json" | "markdown") => {
-    const res = await fetch(`${API_URL}/v1/experiences/${id}/export?format=${format}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    setExportErr(null);
+    const res = await fetch(`${API_URL}/v1/experiences/${id}/export?format=${format}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => null);
+    if (!res?.ok) { setExportErr("No se pudo exportar. Inténtalo de nuevo en unos minutos."); return; }
     const blob = await res.blob();
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-    a.download = `ciencia-de-dios-${id.slice(0, 8)}.${format === "json" ? "json" : "md"}`; a.click();
+    a.download = `ciencia-y-dios-${id.slice(0, 8)}.${format === "json" ? "json" : "md"}`; a.click();
+    URL.revokeObjectURL(a.href);
   };
 
   if (err) return <p role="alert" className="ui">{err}</p>;
@@ -202,6 +208,7 @@ export default function ExperiencePage() {
           </div>)}
         <button className="btn" onClick={() => download("markdown")}>Exportar (Markdown)</button>
         <button className="btn" onClick={() => download("json")}>Exportar (JSON)</button>
+        {exportErr && <span role="alert" className="text-sm text-rose-700 dark:text-rose-400">{exportErr}</span>}
         {gamified && (
           <span className="text-sm" data-testid="progress">Progreso: {progress?.completed_missions.length ?? 0}/{totalMissions} misiones · {progress?.score ?? 0} puntos
             {!session && <> · <Link className="underline" href="/entrar">entra</Link> para guardar tu progreso</>}</span>)}

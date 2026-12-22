@@ -5,7 +5,8 @@
 - Multi-Agent Orchestrator: cada DAG se compila a un ``StateGraph`` de LangGraph (ramas paralelas reales,
   uniones que esperan a todas sus dependencias).
 - Recovery & Checkpoint Engine: cada tarea completada deja un checkpoint; al reanudar, las tareas ya
-  completadas se reutilizan sin volver a ejecutarse ni a cobrarse.
+  completadas se reutilizan sin volver a ejecutarse ni a cobrarse. Si el proceso muere a mitad (reinicio,
+  redespliegue, servicio dormido), el arrendamiento caduca y otro worker retoma la ejecución desde ahí.
 - La cola de trabajo vive en Postgres (``queued`` + arrendamiento con ``for update skip locked``).
 """
 from __future__ import annotations
@@ -16,6 +17,8 @@ import operator
 import threading
 import time
 import traceback
+from collections.abc import Iterator
+from contextlib import contextmanager
 from decimal import Decimal
 from typing import Annotated, Any, TypedDict
 
@@ -194,6 +197,19 @@ def execute_task(run_id: str, task_key: str) -> None:
                          ("Agente deshabilitado o no operativo", task["id"]))
         raise Halt("FAILED", f"El agente {agent['code']} está deshabilitado")
     estimate = Decimal(agent["unit_cost_usd"])
+    if task["status"] == "running":
+        # Solo ocurre al recuperar una ejecución cuyo worker murió con esta tarea a medias
+        log_event(run_id, "task_interrupted", f"{task_key}: el intento {task['attempts']} quedó interrumpido por un reinicio",
+                  level="warning", task_key=task_key)
+        with service_tx() as conn:
+            budget.record(conn, run_id=run_id, user_id=str(run["owner_id"]), agent_code=agent["code"], kind="actual",
+                          amount=estimate, model=agent["execution_model"], note=f"{task_key}: intento interrumpido",
+                          apply_to_run=False)   # ya reservado antes de la interrupción
+            if task["attempts"] > task["max_attempts"]:   # evita un bucle infinito si la propia tarea tumba el proceso
+                conn.execute("update public.harness_tasks set status='failed', error=%s, finished_at=now() where id=%s",
+                             ("Interrumpida demasiadas veces", task["id"]))
+        if task["attempts"] > task["max_attempts"]:
+            raise Halt("FAILED", f"La tarea {task_key} se interrumpió {task['attempts']} veces")
     with service_tx() as conn:
         decision = budget.reserve(conn, run_id=run_id, agent=agent, estimate=estimate)
     if not decision.allow:
@@ -340,9 +356,17 @@ def _materialize_plan(run_id: str) -> bool:
         conn.execute("update public.investigations set intent=%s where id=%s",
                      (json.dumps(outs["intent"]["intent"]), run["investigation_id"]))
         _insert_tasks(conn, run_id, plan["tasks"])
-    b = outs["budget"]
-    if not b["within_budget"]:
-        transition(run_id, "BUDGET_EXHAUSTED", f"Estimación {b['estimate_usd']} supera el presupuesto {b['budget_usd']}")
+    return _budget_gate(run_id)
+
+
+def _budget_gate(run_id: str) -> bool:
+    """Decisión presupuestaria previa a investigar. Se repite al reanudar para que un reinicio no pueda saltársela."""
+    with service_tx() as conn:
+        run = _load_run(conn, run_id)
+        b = conn.execute("select output from public.harness_tasks where run_id=%s and task_key='budget'",
+                         (run_id,)).fetchone()["output"]
+    if Decimal(run["spent_usd"]) + Decimal(str(b["estimate_usd"])) > Decimal(run["budget_usd"]):
+        transition(run_id, "BUDGET_EXHAUSTED", f"Estimación {b['estimate_usd']} supera el presupuesto {run['budget_usd']}")
         return False
     if b["requires_approval"] and run["approved_at"] is None:
         with service_tx() as conn:
@@ -367,7 +391,8 @@ def _finalize(run_id: str) -> None:
     packet = outs["package"]["knowledge_packet"]
     spec = outs["render"]["experience_spec"]
     with service_tx() as conn:
-        exp = conn.execute(
+        # Si un reinicio cortó justo aquí, la experiencia ya existe: no se duplica
+        exp = conn.execute("select id from public.experiences where run_id=%s", (run_id,)).fetchone() or conn.execute(
             """insert into public.experiences (run_id, owner_id, modality, title, knowledge_packet, knowledge_packet_sha256,
                  experience_spec, status) values (%s,%s,%s,%s,%s,%s,%s,'ready') returning id""",
             (run_id, run["owner_id"], spec["modality"], spec["title"], json.dumps(packet), packet["sha256"],
@@ -393,6 +418,8 @@ def process_run(run_id: str) -> str:
         if not planned:
             if not _materialize_plan(run_id):
                 return _state(run_id)
+        elif _state(run_id) in ("AUTHORIZED", "PLANNED") and not _budget_gate(run_id):
+            return _state(run_id)
         _run_graph(run_id, _research_keys(run_id))
         _finalize(run_id)
     except Halt as h:
@@ -478,15 +505,55 @@ def publish(run_id: str, owner: Principal) -> str:
 
 
 # ------------------------------------------------------------------ worker
+LEASE_S = 120          # arrendamiento de una ejecución; el latido lo renueva mientras el worker siga vivo
+HEARTBEAT_S = 30
+_ACTIVE = ("AUTHORIZED", "PLANNED", "ACQUIRING", "ANALYZING", "CROSS_EXAMINING", "VERIFYING", "PACKAGING", "RENDERING", "QA")
+
+
 def claim_next_run() -> str | None:
+    """Toma la siguiente ejecución: las encoladas o las huérfanas (su worker murió y dejó un arrendamiento caducado)."""
     with service_tx() as conn:
         row = conn.execute(
-            """update public.harness_runs set worker_lease_until = now() + interval '10 minutes'
-               where id = (select id from public.harness_runs where queued
-                           and (worker_lease_until is null or worker_lease_until < now())
-                           order by created_at for update skip locked limit 1)
-               returning id""").fetchone()
-    return str(row["id"]) if row else None
+            """with next as (select id, queued from public.harness_runs
+                             where (queued and (worker_lease_until is null or worker_lease_until < now()))
+                                or (not queued and worker_lease_until < now() and state::text = any(%s))
+                             order by created_at for update skip locked limit 1)
+               update public.harness_runs r set worker_lease_until = now() + make_interval(secs => %s)
+               from next where r.id = next.id returning r.id, next.queued""", (list(_ACTIVE), LEASE_S)).fetchone()
+    if row is None:
+        return None
+    if not row["queued"]:
+        log_event(str(row["id"]), "run_recovered", "Investigación retomada tras una interrupción del servidor", level="warning")
+    return str(row["id"])
+
+
+def release_lease(run_id: str) -> None:
+    with service_tx() as conn:
+        conn.execute("update public.harness_runs set worker_lease_until=null where id=%s", (run_id,))
+
+
+@contextmanager
+def _heartbeat(run_id: str) -> Iterator[None]:
+    """Renueva el arrendamiento mientras se procesa la ejecución (una llamada al LLM puede tardar minutos)."""
+    done = threading.Event()
+
+    def beat() -> None:
+        while not done.wait(HEARTBEAT_S):
+            WORKER_STATE["last_loop"] = time.time()
+            try:
+                with service_tx() as conn:
+                    conn.execute("update public.harness_runs set worker_lease_until = now() + make_interval(secs => %s) "
+                                 "where id=%s", (LEASE_S, run_id))
+            except Exception as e:  # noqa: BLE001 — un latido perdido no debe interrumpir la investigación
+                WORKER_STATE["last_error"] = f"latido: {type(e).__name__}: {str(e)[:300]}"
+
+    t = threading.Thread(target=beat, daemon=True, name="harness-heartbeat")
+    t.start()
+    try:
+        yield
+    finally:
+        done.set()
+        t.join(timeout=5)
 
 
 WORKER_STATE: dict[str, Any] = {"started_at": None, "last_loop": None, "processed": 0, "failures": 0, "last_error": None}
@@ -495,20 +562,23 @@ WORKER_STATE: dict[str, Any] = {"started_at": None, "last_loop": None, "processe
 class Worker(threading.Thread):
     def __init__(self, poll_s: float = 0.5):
         super().__init__(daemon=True, name="harness-worker")
-        self.poll_s, self._stop = poll_s, threading.Event()
+        # Nunca llamarlo «_stop»: taparía Thread._stop() y join() fallaría en Python 3.11 y 3.12
+        self.poll_s, self._stopping = poll_s, threading.Event()
 
     def stop(self) -> None:
-        self._stop.set()
+        self._stopping.set()
 
     def run(self) -> None:
         WORKER_STATE["started_at"] = time.time()
-        while not self._stop.is_set():
+        while not self._stopping.is_set():
             WORKER_STATE["last_loop"] = time.time()
             run_id = None
             try:
                 run_id = claim_next_run()
                 if run_id:
-                    process_run(run_id)
+                    with _heartbeat(run_id):
+                        process_run(run_id)
+                    release_lease(run_id)   # si algo falla antes, el arrendamiento caduca y la ejecución se retoma
                     WORKER_STATE["processed"] += 1
             except Exception as e:  # noqa: BLE001
                 failures = getattr(self, "_failures", 0) + 1
@@ -517,12 +587,8 @@ class Worker(threading.Thread):
                 WORKER_STATE["last_error"] = f"{type(e).__name__}: {str(e)[:300]}"
                 if failures == 1 or failures % 20 == 0:
                     print(f"[worker] error ({failures}): {type(e).__name__}: {str(e)[:300]}", flush=True)
-                self._stop.wait(min(30.0, self.poll_s * 2 ** min(failures, 6)))   # espera creciente
+                self._stopping.wait(min(30.0, self.poll_s * 2 ** min(failures, 6)))   # espera creciente
                 continue
-            finally:
-                if run_id:
-                    with service_tx() as conn:
-                        conn.execute("update public.harness_runs set worker_lease_until=null where id=%s", (run_id,))
             self._failures = 0
             if not run_id:
-                self._stop.wait(self.poll_s)
+                self._stopping.wait(self.poll_s)

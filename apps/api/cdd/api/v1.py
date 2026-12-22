@@ -6,6 +6,7 @@ import json
 from decimal import Decimal
 from typing import Any, Literal
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -13,12 +14,12 @@ from pydantic import BaseModel, Field
 from ..auth import Principal, get_principal, issue_dev_token, require_owner, require_staff, require_user
 from ..config import get_settings
 from ..connectors.registry import CONNECTORS, PLANNED
-from ..db import service_tx, user_tx
+from ..db import get_pool, service_tx, user_tx
 from ..evidence.service import claims_by_topic, compare_perspectives, get_claims
 from ..experience.contracts import ExperienceSpec
 from ..experience.export import to_markdown
 from ..harness import engine
-from ..harness.states import MAIN_CHAIN
+from ..harness.states import MAIN_CHAIN, InvalidTransition
 from ..library.ingest import DocumentInput, DuplicateDocument, LicenseBlocked, ingest_document
 from ..library.search import search
 from ..seed import DEV_USERS
@@ -36,12 +37,17 @@ def health() -> dict[str, Any]:
     import time as _t
 
     from ..harness.engine import WORKER_STATE
-    with service_tx() as conn:
-        conn.execute("select 1")
+    # Responde 200 aunque falte la base: el servidor vive y Render no debe reiniciarlo en bucle por una caída de Supabase
+    try:
+        with get_pool().connection(timeout=3) as conn:
+            conn.execute("select 1")
+        database = "ok"
+    except psycopg.OperationalError:
+        database = "unavailable"
     s = get_settings()
     last = WORKER_STATE.get("last_loop")
     worker = "disabled" if not s.run_worker_in_api else ("running" if last and _t.time() - last < 60 else "stalled")
-    return {"status": "ok", "env": s.env, "api_version": "v1", "worker": worker}
+    return {"status": "ok" if database == "ok" else "degraded", "database": database, "env": s.env, "api_version": "v1", "worker": worker}
 
 
 class DevTokenIn(BaseModel):
@@ -249,12 +255,16 @@ def run_events(run_id: str, after: int = 0, p: Principal = Depends(require_user)
 
 
 @router.get("/runs/{run_id}/stream")
-async def run_stream(run_id: str, request: Request, p: Principal = Depends(require_user)) -> StreamingResponse:
-    with user_tx(p.claims) as conn:
-        _run_visible(conn, run_id)
+async def run_stream(run_id: str, request: Request, after: int = Query(0, ge=0),
+                     p: Principal = Depends(require_user)) -> StreamingResponse:
+    """Eventos en vivo. ``after`` permite reconectar sin repetir los ya recibidos."""
+    def visible() -> None:
+        with user_tx(p.claims) as conn:
+            _run_visible(conn, run_id)
+    await asyncio.to_thread(visible)
 
     async def gen():
-        last = 0
+        last = after
         idle = 0
         while not await request.is_disconnected() and idle < 600:
             def fetch(last: int = last):
@@ -327,7 +337,7 @@ def run_budget(run_id: str, body: BudgetIn, p: Principal = Depends(require_owner
 def publish(run_id: str, p: Principal = Depends(require_owner)) -> dict[str, str]:
     try:
         return {"experience_id": engine.publish(run_id, p), "state": "PUBLISHED"}
-    except (engine.PolicyError, Exception) as e:  # InvalidTransition incluida
+    except (engine.PolicyError, InvalidTransition) as e:
         raise HTTPException(409, str(e)) from e
 
 
@@ -541,6 +551,7 @@ def set_role(user_id: str, body: RoleIn, p: Principal = Depends(require_owner)) 
 @admin.get("/providers")
 def providers(p: Principal = Depends(require_owner)) -> dict[str, Any]:
     from ..config import mask_secret
+    from ..library.embeddings import get_embedder
     s = get_settings()
     return {
         "models": [
@@ -551,7 +562,7 @@ def providers(p: Principal = Depends(require_owner)) -> dict[str, Any]:
                         else "sin clave: los agentes funcionan en modo determinista",
              "price_usd_per_mtok": {"input": s.gemini_input_usd_per_mtok, "output": s.gemini_output_usd_per_mtok}},
         ],
-        "embeddings": {"model": "hashing-lexical-v1", "dim": 384, "neural": False},
+        "embeddings": {"model": get_embedder().name, "dim": 384, "neural": s.embeddings_provider == "gemini"},
         "connectors": [{"name": n, "implemented": True, "enabled": n in s.connectors_enabled,
                         **({"key_configured": bool(s.openalex_api_key)} if n == "openalex" else {})} for n in CONNECTORS]
                       + [{"name": n, "implemented": False, "enabled": False} for n in PLANNED],

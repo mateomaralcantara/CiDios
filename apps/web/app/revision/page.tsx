@@ -66,7 +66,7 @@ function ReviewCard({ c, token, onDone }: { c: Item; token: string; onDone: (msg
           : <button className="btn" disabled={busy} onClick={() => setEditing(true)}>✎ Corregir</button>}
         <button className="btn" disabled={busy} onClick={() => send("reject")} data-testid="reject">✗ Rechazar</button>
       </div>
-      {err && <p role="alert" className="ui mt-3 text-sm text-rose-700">{err}</p>}
+      {err && <p role="alert" className="ui mt-3 text-sm text-rose-700 dark:text-rose-400">{err}</p>}
     </article>
   );
 }
@@ -102,7 +102,7 @@ export default function Revision() {
         ))}
       </div>
       {flash && <p role="status" className="ui mx-auto mt-4 max-w-lg rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-emerald-800">{flash}</p>}
-      {err && <p role="alert" className="ui mt-4 text-rose-700">{err}</p>}
+      {err && <p role="alert" className="ui mt-4 text-rose-700 dark:text-rose-400">{err}</p>}
       <div className="mx-auto mt-6 max-w-4xl space-y-5">
         {data && data.claims.length === 0 && <p className="ui card p-6">No hay afirmaciones en esta lista.</p>}
         {data?.claims.map((cl) => (

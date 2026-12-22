@@ -21,6 +21,8 @@ services:
         value: "true"
       - key: CDD_CONNECTORS_ENABLED
         value: '["openalex","crossref","europepmc","arxiv"]'
+      - key: CDD_CLIENT_IP_HEADER      # IP real del visitante (la fija el proxy de Render, el cliente no puede falsificarla)
+        value: cf-connecting-ip
       - key: CDD_DATABASE_URL          # Supabase · Session pooler (secreta)
         sync: false
       - key: CDD_SUPABASE_URL

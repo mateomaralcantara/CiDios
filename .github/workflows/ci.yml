@@ -3,9 +3,20 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   api:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]   # mínima admitida y la de producción
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -19,11 +30,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
+        with: { python-version: "${{ matrix.python }}" }
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - run: pip install uv && cd apps/api && uv venv && uv pip install -e ".[dev]"
+      - run: pip install uv && cd apps/api && uv venv && uv pip install -r requirements.lock -e ".[dev]"
       - run: cd apps/api && .venv/bin/ruff check cdd tests
-      - run: cd apps/api && .venv/bin/pytest --cov=cdd --cov-report=term
+      - run: cd apps/api && .venv/bin/pytest --cov=cdd --cov-report=term --cov-fail-under=80
 
   web:
     runs-on: ubuntu-latest
@@ -33,5 +44,56 @@ jobs:
         with: { node-version: "22", cache: npm, cache-dependency-path: apps/web/package-lock.json }
       - run: cd apps/web && npm ci
       - run: cd apps/web && npm run typecheck
+      - run: cd apps/web && npm test
+      - run: cd apps/web && npm audit --audit-level=high
       - run: cd apps/web && npm run build
         env: { NEXT_PUBLIC_API_URL: "http://localhost:8000", NEXT_TELEMETRY_DISABLED: "1" }
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f apps/api/Dockerfile -t cdd-api .
+      - run: docker run --rm cdd-api python -c "import cdd.main"
+
+  e2e:   # prueba final en un navegador real contra la pila completa
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CDD_ENV: development
+      CDD_DEV_AUTH: "true"
+      CDD_CONNECTORS_ENABLED: "[]"
+      CDD_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cdd
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_DEV_AUTH: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: pip install uv && cd apps/api && uv venv && uv pip install -r requirements.lock -e .
+      - run: cd apps/api && .venv/bin/python -m cdd.dbreset && .venv/bin/python -m cdd.seed --dev-users
+      - run: cd apps/web && npm ci && npm run build
+      - run: cd apps/web && npm install --no-save playwright@1.56 && npx playwright install --with-deps chromium
+      - run: |
+          (cd apps/api && nohup .venv/bin/uvicorn cdd.main:app --port 8000 > /tmp/api.log 2>&1 &)
+          (cd apps/web && nohup npm start > /tmp/web.log 2>&1 &)
+          for u in http://localhost:8000/v1/health http://localhost:3000; do
+            curl -sf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null "$u"
+          done
+      - run: cd apps/web && npm run e2e
+      - if: failure()
+        run: tail -n 100 /tmp/api.log /tmp/web.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: e2e-capturas, path: apps/web/e2e/shots, if-no-files-found: ignore }

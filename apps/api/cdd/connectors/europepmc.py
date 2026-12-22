@@ -32,8 +32,8 @@ def result_to_candidate(r: dict[str, Any]) -> Candidate:
 
 
 # Licencias que permiten reproducir el texto completo con atribución
-FULLTEXT_LICENSES = {"cc by": "CC-BY-4.0", "cc-by": "CC-BY-4.0", "cc by-sa": "CC-BY-4.0", "cc-by-sa": "CC-BY-4.0",
-                     "cc0": "PUBLIC-DOMAIN", "cc 0": "PUBLIC-DOMAIN"}
+# CC BY-SA queda fuera: obliga a compartir igual y no se puede registrar como CC BY (de esas obras se usa el resumen)
+FULLTEXT_LICENSES = {"cc by": "CC-BY-4.0", "cc-by": "CC-BY-4.0", "cc0": "PUBLIC-DOMAIN", "cc 0": "PUBLIC-DOMAIN"}
 SKIP_SECTIONS = ("author contribution", "funding", "acknowledg", "conflict", "competing interest", "ethics", "data availability",
                  "supplementary", "abbreviation", "references", "declaration", "consent", "orcid", "peer review")
 MAX_FULLTEXT_CHARS = 60_000

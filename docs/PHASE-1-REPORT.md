@@ -1,5 +1,7 @@
 # Informe de la fase 1: MVP funcional
 
+> Informe histórico de la fase 1. El estado actual está en el [README](../README.md).
+
 Fecha: 2026-11-09. Alcance: sección 12 (MVP) y sección 13 (prueba final) del mandato.
 
 ## Entregado (código real, probado)

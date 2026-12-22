@@ -22,10 +22,15 @@
   y aprobación explícita del propietario por encima del umbral.
 - **Cabeceras**: CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` (web y API). CORS restringido por configuración.
 - **Secretos**: solo por variables de entorno; el panel muestra pistas enmascaradas (`mask_secret`).
+- **Sesión solo por cabecera**: la API ignora tokens en la URL (quedarían en registros). Los eventos en vivo se leen con
+  `fetch` y `Authorization`.
+- **Límite de peticiones** por IP y de investigaciones por usuario y hora. La IP se toma de la cabecera que fija el proxy
+  de confianza (`CDD_CLIENT_IP_HEADER`), no de `X-Forwarded-For`, que el cliente puede falsificar.
+- **Errores internos**: se registran en el servidor; el cliente recibe un mensaje genérico.
+- **Aprobación de gasto**: se vuelve a comprobar al reanudar, así un reinicio no puede saltársela.
 
 ## Riesgos conocidos y pendientes
-- El stream SSE acepta `?access_token=` porque `EventSource` no envía cabeceras: el token puede quedar en registros
-  del proxy. Pendiente: tokens de corta duración específicos para el stream.
-- Sin limitación de tasa (rate limiting) por IP o usuario en la API. Pendiente antes de producción.
+- El límite de peticiones por IP vive en memoria: sirve para un único proceso (el despliegue actual). Con varias
+  instancias haría falta un almacén compartido.
 - El clasificador de inyección es heurístico (expresiones regulares) y tiene falsos negativos.
 - No se ha hecho una auditoría externa ni pruebas de penetración.

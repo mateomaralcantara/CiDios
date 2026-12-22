@@ -76,7 +76,7 @@ export default function Entrar() {
         </label>
         <label className="muted flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Mostrar contraseña</label>
         <button className="btn btn-primary w-full py-3 text-lg" disabled={busy}>{busy ? "Guardando…" : "Guardar y entrar"}</button>
-        {msg && <p role="alert" className={`text-base ${msg.kind === "error" ? "text-rose-700" : "text-emerald-700"}`}>{msg.text}</p>}
+        {msg && <p role="alert" className={`text-base ${msg.kind === "error" ? "text-rose-700 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`}>{msg.text}</p>}
       </form>
     </div>
   );

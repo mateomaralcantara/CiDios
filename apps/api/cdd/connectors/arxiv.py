@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import re
+import time
 import xml.etree.ElementTree as ET
 
 from .base import Author, Candidate, Connector, clean_doi, strip_markup
 
 BASE = "https://export.arxiv.org/api/query"
+RETRY_S = 3.0   # arXiv pide al menos 3 s entre peticiones y responde 429 si se superan
 NS = {"a": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
 
 
@@ -34,6 +36,10 @@ class ArxivConnector(Connector):
     def _search(self, query: str, limit: int) -> list[Candidate]:
         terms = [t for t in re.findall(r"[\w-]+", query) if len(t) > 2][:6]
         q = " AND ".join(f"all:{t}" for t in terms) or f"all:{query}"
-        r = self.client().get(BASE, params={"search_query": q, "max_results": limit, "sortBy": "relevance"})
+        params = {"search_query": q, "max_results": limit, "sortBy": "relevance"}
+        r = self.client().get(BASE, params=params)
+        if r.status_code in (429, 503):
+            time.sleep(RETRY_S)
+            r = self.client().get(BASE, params=params)
         r.raise_for_status()
         return parse_feed(r.text)

@@ -16,11 +16,15 @@ export default function Biblioteca() {
   const [upload, setUpload] = useState({ title: "", body: "", rights_statement: "" });
   const [msg, setMsg] = useState<string | null>(null);
   const token = session?.token;
-  const load = () => api<Doc[]>("/v1/library/documents", { token }).then(setDocs).catch(() => null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = () => api<Doc[]>("/v1/library/documents", { token }).then(setDocs).catch((e) => setErr((e as Error).message));
   const run = async (query: string, m = mode) => {
     if (query.trim().length < 2) return;
-    const r = await api<{ results: Result[] }>(`/v1/library/search?q=${encodeURIComponent(query)}&mode=${m}`, { token });
-    setResults(r.results);
+    setErr(null);
+    try {
+      const r = await api<{ results: Result[] }>(`/v1/library/search?q=${encodeURIComponent(query)}&mode=${m}`, { token });
+      setResults(r.results);
+    } catch (e) { setErr((e as Error).message); }
   };
   useEffect(() => {
     load();
@@ -39,6 +43,7 @@ export default function Biblioteca() {
         </select>
         <button className="btn btn-primary">Buscar</button>
       </form>
+      {err && <p role="alert" className="ui mt-4 text-sm text-rose-700 dark:text-rose-400">{err}</p>}
       {results && (
         <section className="mt-6 space-y-3" aria-live="polite">
           <h2 className="ui text-sm font-semibold">{results.length} resultados</h2>

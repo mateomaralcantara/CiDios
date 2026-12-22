@@ -30,7 +30,7 @@ export default function Home() {
         <div className="mt-5"><Link href="/investigar" className="ui accent text-lg font-semibold underline">o lanza una investigación con el HARNESS →</Link></div>
       </section>
       <h2 className="mb-6 text-center">Áreas de estudio</h2>
-      {err && <p role="alert" className="ui card mx-auto mb-6 max-w-3xl p-4 text-center text-base text-rose-700" data-testid="api-error">{err}</p>}
+      {err && <p role="alert" className="ui card mx-auto mb-6 max-w-3xl p-4 text-center text-base text-rose-700 dark:text-rose-400" data-testid="api-error">{err}</p>}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {topics.map((t) => (
           <Link key={t.slug} href={`/areas/${t.slug}`} className="card block p-6 text-center" data-testid="topic-card">

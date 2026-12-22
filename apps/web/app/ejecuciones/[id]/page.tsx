@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chronosphere } from "@/components/Chronosphere";
 import { API_URL, api, formatDate, formatUsd } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { streamEvents } from "@/lib/sse";
 import type { Experience } from "@/lib/types";
 
 interface Task { task_key: string; agent_code: string; phase: string; depends_on: string[]; status: string; attempts: number; cost_usd: string;
@@ -60,18 +61,22 @@ export default function RunPage() {
   useEffect(() => {
     if (!token) return;
     load();
-    const es = new EventSource(`${API_URL}/v1/runs/${id}/stream?access_token=${encodeURIComponent(token)}`);
-    es.addEventListener("harness", (m) => {
-      const e = JSON.parse((m as MessageEvent).data) as Ev;
-      if (seen.current.has(e.id)) return;
-      seen.current.add(e.id);
-      setEvents((prev) => [...prev, e]);
-      if (e.event_type === "state_change" || e.event_type.startsWith("task_")) refresh();
+    const stop = new AbortController();
+    let state = "";
+    void streamEvents(`${API_URL}/v1/runs/${id}/stream`, {
+      token, signal: stop.signal, finished: () => TERMINAL.has(state),
+      onMessage: (m) => {
+        if (m.event === "state") { state = JSON.parse(m.data).state; if (TERMINAL.has(state)) refresh(); return; }
+        if (m.event !== "harness") return;
+        const e = JSON.parse(m.data) as Ev;
+        if (seen.current.has(e.id)) return;
+        seen.current.add(e.id);
+        setEvents((prev) => [...prev, e]);
+        if (e.event_type === "state_change" || e.event_type.startsWith("task_")) refresh();
+      },
     });
-    es.addEventListener("state", (m) => { const s = JSON.parse((m as MessageEvent).data).state; if (TERMINAL.has(s)) refresh(); });
-    es.onerror = () => es.close();
-    return () => es.close();
-  }, [id, token, refresh]);
+    return () => stop.abort();
+  }, [id, token, load, refresh]);
 
   const expId = d?.run.result?.experience_id;
   useEffect(() => {
@@ -102,7 +107,7 @@ export default function RunPage() {
         {d.investigation.prompt.slice(0, 180)}{d.investigation.prompt.length > 180 ? "…" : ""}</h1>
       <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
         <span className="chip bg-stone-900 px-4 py-1 text-sm text-white dark:bg-stone-100 dark:text-stone-900">
-          {HUMAN_STATE[r.state] ?? "Investigando…"} <span className="ml-1 font-mono text-[10px] opacity-60" data-testid="run-state">{r.state}</span></span>
+          {HUMAN_STATE[r.state] ?? "Investigando…"} <span className="ml-1 font-mono text-[10px] opacity-80" data-testid="run-state">{r.state}</span></span>
         <span className="muted text-sm">{formatDate(r.created_at)}</span>
       </div>
 
@@ -145,7 +150,7 @@ export default function RunPage() {
         {["PAUSED", "BUDGET_EXHAUSTED"].includes(r.state) && <button className="btn" onClick={() => act("resume")}>Reanudar</button>}
         {running && <button className="btn" onClick={() => act("cancel")}>Cancelar</button>}
       </div>
-      {err && <p role="alert" className="mt-2 text-sm text-rose-700">{err}</p>}
+      {err && <p role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-400">{err}</p>}
 
       {/* El conocimiento: Cronosfera */}
       {exp && (
@@ -172,7 +177,7 @@ export default function RunPage() {
           <ol className="mt-4 flex flex-wrap gap-1 text-[11px]" aria-label="Cadena de estados">
             {d.state_chain.map((s) => <li key={s} className={`rounded px-2 py-1 ${s === r.state ? "bg-amber-500 text-white" : "bg-stone-200 dark:bg-stone-800"}`}>{s}</li>)}
           </ol>
-          {r.error && <p className="mt-3 text-sm text-rose-700">Error: {r.error}</p>}
+          {r.error && <p className="mt-3 text-sm text-rose-700 dark:text-rose-400">Error: {r.error}</p>}
           <h3 className="mt-6 text-base font-semibold">Plan (DAG) y tareas</h3>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full text-sm">

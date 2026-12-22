@@ -1,7 +1,5 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 /* Textos pequeños más legibles en toda la web (sobre una base de 18 px) */
 @theme {
   --text-xs: 0.8125rem;   --text-xs--line-height: 1.55;   /* ≈ 14.6 px */

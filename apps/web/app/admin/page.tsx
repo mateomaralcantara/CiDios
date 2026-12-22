@@ -47,19 +47,19 @@ export default function Admin() {
       <h1 className="text-3xl font-bold" style={{ fontFamily: "ui-serif, Georgia, serif" }}>Centro de control</h1>
       <nav className="mt-4 flex flex-wrap gap-1" role="tablist">{TABS.map(([k, l]) => (
         <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? "btn-primary" : ""}`} onClick={() => setTab(k)} data-testid={`tab-${k}`}>{l}</button>))}</nav>
-      {err && <p role="alert" className="mt-3 text-sm text-rose-700">{err}</p>}
+      {err && <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-400">{err}</p>}
       {!data ? <p className="muted mt-6">Cargando…</p> : <div className="mt-6">
         {tab === "sistema" && (
           <div className="grid gap-4 text-left md:grid-cols-2 lg:grid-cols-3">
             <div className="card p-5"><h2 className="text-lg font-semibold">Worker del HARNESS</h2>
-              <p className={`mt-2 text-2xl font-bold ${data.worker.healthy ? "text-emerald-700" : "text-rose-700"}`}>
+              <p className={`mt-2 text-2xl font-bold ${data.worker.healthy ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}`}>
                 {!data.worker.enabled ? "Desactivado" : data.worker.healthy ? "● Funcionando" : "● Detenido"}</p>
               <p className="muted text-sm">Última vuelta hace {data.worker.seconds_since_last_loop ?? "—"} s · {data.worker.processed} ejecuciones · {data.worker.failures} fallos</p>
-              {data.worker.last_error && <p className="mt-1 text-sm text-rose-700">{data.worker.last_error}</p>}</div>
+              {data.worker.last_error && <p className="mt-1 text-sm text-rose-700 dark:text-rose-400">{data.worker.last_error}</p>}</div>
             <div className="card p-5"><h2 className="text-lg font-semibold">Cola y ejecuciones</h2>
               <ul className="mt-2 space-y-1 text-sm">
                 <li>En cola: <strong>{data.runs.queued}</strong> · activas: <strong>{data.runs.active}</strong></li>
-                <li className={data.runs.stuck ? "text-rose-700 font-semibold" : ""}>Atascadas (&gt;15 min): {data.runs.stuck}</li>
+                <li className={data.runs.stuck ? "text-rose-700 dark:text-rose-400 font-semibold" : ""}>Atascadas (&gt;15 min): {data.runs.stuck}</li>
                 <li>Esperando aprobación: {data.runs.awaiting_approval}</li>
                 <li>Últimas 24 h: {data.runs.ok_24h} completadas · {data.runs.no_evidence_24h} sin evidencia · {data.runs.failed_24h} fallidas</li>
               </ul></div>

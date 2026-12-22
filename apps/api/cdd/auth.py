@@ -113,7 +113,8 @@ def lookup_role(user_id: str) -> str:
 
 def get_principal(request: Request) -> Principal:
     header = request.headers.get("authorization", "")
-    token = header[7:] if header.lower().startswith("bearer ") else request.query_params.get("access_token")
+    # Solo por cabecera: un token en la URL acabaría en los registros de proxies y navegadores
+    token = header[7:].strip() if header.lower().startswith("bearer ") else None
     if not token:
         return ANON
     claims = decode_token(token)

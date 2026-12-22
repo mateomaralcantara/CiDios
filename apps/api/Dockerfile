@@ -6,9 +6,12 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 \
     CDD_REPO_ROOT=/srv/cdd CDD_CORPUS_DIR=/srv/cdd/corpus PORT=8000
 WORKDIR /srv/cdd/apps/api
 
-COPY apps/api/pyproject.toml ./
+# Versiones exactas ya probadas: una librería nueva no puede romper producción en un redespliegue.
+# Actualizar:  uv pip compile pyproject.toml --python-version 3.13 --python-platform linux --no-header -o requirements.lock
+COPY apps/api/requirements.lock apps/api/pyproject.toml ./
+RUN pip install --upgrade pip && pip install -r requirements.lock
 COPY apps/api/cdd ./cdd
-RUN pip install --upgrade pip && pip install .
+RUN pip install --no-deps .
 
 # Datos que la API necesita en tiempo de ejecución: corpus inicial y migraciones (para cdd.seed / cdd.migrate)
 COPY corpus /srv/cdd/corpus

@@ -32,6 +32,10 @@ class DatabaseUnavailable(RuntimeError):
     pass
 
 
+class DatabaseMisconfigured(DatabaseUnavailable):
+    """La cadena de conexión está mal escrita: reintentar no sirve, hay que corregir la configuración."""
+
+
 def _redact(url: str) -> str:
     # Oculta toda la contraseña, incluso si contiene «@» (se toma la última «@» antes del host)
     return re.sub(r"//([^:/@]+):.*@", r"//\1:***@", url)
@@ -42,12 +46,12 @@ def check_connection(url: str | None = None) -> None:
     url = url or get_settings().database_url
     userinfo = url.split("://", 1)[-1].rsplit("@", 1)[0] if "@" in url else ""
     if "@" in userinfo:
-        raise DatabaseUnavailable(
+        raise DatabaseMisconfigured(
             f"La cadena de conexión {_redact(url)} tiene más de una «@»: si tu contraseña contiene «@», "
             "escríbela como %40 (por ejemplo Clave@1 → Clave%401).")
     env = get_settings().env
     if env in ("staging", "production") and any(h in url for h in ("@localhost", "@127.0.0.1", "//localhost", "//127.0.0.1")):
-        raise DatabaseUnavailable(
+        raise DatabaseMisconfigured(
             f"CDD_DATABASE_URL apunta a {_redact(url)} en el entorno «{env}»: falta configurar la variable.\n"
             "  → En Render: servicio → Environment → CDD_DATABASE_URL = la cadena del Session pooler de Supabase "
             "(Connect → Session pooler, puerto 5432) y vuelve a desplegar.")
@@ -92,6 +96,8 @@ def get_pool() -> ConnectionPool:
                     # El pooler de Supabase en modo transacción (puerto 6543) no admite sentencias preparadas
                     **({"prepare_threshold": None} if ":6543" in get_settings().database_url else {})},
             configure=_configure,
+            check=ConnectionPool.check_connection,   # descarta conexiones muertas (reinicio de la base o del pooler)
+            timeout=10,
             open=True,
         )
     return _pool

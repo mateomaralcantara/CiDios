@@ -18,13 +18,13 @@ backend, agentes, configuración y despliegue.
 ## Estado (fase 1, MVP)
 
 - ✅ **Prueba final obligatoria superada en un navegador real**: 16/16 comprobaciones (`apps/web/e2e/final-test.mjs`).
-- ✅ **69 pruebas de backend** sobre PostgreSQL 16 + pgvector real (RLS, HARNESS, API, contratos, conectores); 90 % de cobertura.
-- ✅ 9 de los 40 agentes operativos (los demás están registrados con su contrato y nunca se asignan).
-- ✅ 22 de las 76 tablas diseñadas, todas con RLS.
+- ✅ **124 pruebas de backend** sobre PostgreSQL 16 + pgvector real (RLS, HARNESS, API, contratos, conectores, resiliencia); 84 % de cobertura.
+- ✅ 20 de los 40 agentes operativos (los demás están registrados con su contrato y nunca se asignan).
+- ✅ Tolerancia a fallos: una investigación interrumpida por un reinicio se retoma sola; si cae la base, la API sigue viva y responde 503.
+- ✅ Publicado con Supabase, Render y Vercel; Gemini opcional; OpenAlex, Crossref y Europe PMC comprobados contra los servicios reales.
+- ✅ 23 de las 76 tablas diseñadas, todas con RLS.
 - ⚠️ Pendiente con honestidad (ver [`docs/PHASE-1-REPORT.md`](docs/PHASE-1-REPORT.md)):
-  - el proyecto Supabase real no se ha creado;
-  - los conectores externos solo se han probado con respuestas simuladas;
-  - todavía no hay proveedor LLM;
+  - solo 1 de las 20 áreas tiene contenido verificado;
   - el corpus semilla está pendiente de revisión experta.
 
 ## Inicio rápido

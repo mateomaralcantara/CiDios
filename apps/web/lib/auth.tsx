@@ -1,7 +1,7 @@
 "use client";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { ApiError, api } from "./api";
 
 export interface Session { token: string; userId: string; email: string | null; role: string }
 
@@ -38,10 +38,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const linkError = URL_PARAMS.get("error_description");
 
   const fromToken = useCallback(async (token: string): Promise<Session | null> => {
-    try {
-      const me = await api<{ user_id: string | null; role: string; email: string | null }>("/v1/me", { token });
-      return me.user_id ? { token, userId: me.user_id, email: me.email, role: me.role } : null;
-    } catch { return null; }
+    // Si la API está despertando o la base cae un momento, se reintenta: antes parecía que se había cerrado la sesión
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const me = await api<{ user_id: string | null; role: string; email: string | null }>("/v1/me", { token });
+        return me.user_id ? { token, userId: me.user_id, email: me.email, role: me.role } : null;
+      } catch (e) {
+        const temporary = e instanceof ApiError && (e.status === 0 || e.status >= 500);
+        if (!temporary || attempt >= 4) return null;
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+      }
+    }
   }, []);
 
   useEffect(() => {

@@ -50,7 +50,7 @@ export default function Investigar() {
         </div>
         <p className="muted text-xs">Modalidades disponibles en esta versión: artículo, matriz comparativa, línea de tiempo y línea de tiempo gamificada. Las demás se planificarán cuando sus agentes estén operativos.</p>
         <button className="btn btn-primary" data-testid="launch" disabled={busy}>{busy ? "Lanzando…" : "Investigar"}</button>
-        {err && <p role="alert" className="text-sm text-rose-700">{err}</p>}
+        {err && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{err}</p>}
       </form>
       <h2 className="mb-3 mt-10 text-2xl font-semibold">Mis investigaciones</h2>
       <div className="ui space-y-2">{list.map((i) => (

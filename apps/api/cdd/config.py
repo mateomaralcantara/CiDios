@@ -71,6 +71,8 @@ class Settings(BaseSettings):
 
     # Protección contra abusos (0 = desactivado)
     rate_limit_per_minute: int = 300          # peticiones por IP y minuto a la API (sin contar OPTIONS de CORS)
+    # Cabecera con la IP real que pone el proxy de confianza (Render/Cloudflare: cf-connecting-ip). Vacía = IP de la conexión.
+    client_ip_header: str = ""
     investigations_per_hour: int = 10         # investigaciones por usuario y hora (el propietario está exento)
 
     default_run_budget_usd: float = 1.0

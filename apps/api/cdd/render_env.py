@@ -18,7 +18,8 @@ KEEP = ["CDD_DATABASE_URL", "CDD_SUPABASE_URL", "CDD_SUPABASE_JWKS_URL", "CDD_SU
         "CDD_GEMINI_MODEL", "CDD_GEMINI_INPUT_USD_PER_MTOK", "CDD_GEMINI_OUTPUT_USD_PER_MTOK", "CDD_GEMINI_THINKING_BUDGET",
         "CDD_EMBEDDINGS_PROVIDER", "CDD_GEMINI_EMBEDDING_MODEL", "CDD_OPENALEX_API_KEY", "CDD_CONTACT_EMAIL",
         "CDD_CONNECTORS_ENABLED", "CDD_EXPERTS_MIN_H_INDEX"]
-FORCED = {"CDD_ENV": "production", "CDD_DEV_AUTH": "false", "CDD_RUN_WORKER_IN_API": "true"}
+FORCED = {"CDD_ENV": "production", "CDD_DEV_AUTH": "false", "CDD_RUN_WORKER_IN_API": "true",
+          "CDD_CLIENT_IP_HEADER": "cf-connecting-ip"}
 
 
 def build(env: dict[str, str], web_urls: list[str]) -> tuple[list[str], list[str]]:

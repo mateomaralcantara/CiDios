@@ -30,12 +30,14 @@ Si todavía no tienes la URL de Vercel, usa una provisional y la cambias en el p
 ### 1.3 Comprueba
 Abre `https://ciencia-y-dios-api.onrender.com/v1/health` (Render te muestra la URL exacta). Debe responder:
 ```json
-{"status":"ok","env":"production","api_version":"v1","worker":"running"}
+{"status":"ok","database":"ok","env":"production","api_version":"v1","worker":"running"}
 ```
+Si dice `"status":"degraded"`, la API funciona pero no llega a la base: comprueba en Supabase que el proyecto no esté
+**pausado** (el plan gratuito lo pausa tras una semana sin actividad; se reactiva con *Restore project*).
 Si falla, mira **Logs** en Render. Los mensajes de la API explican la causa (contraseña de la base, etc.).
 
 > **Plan gratuito:** el servicio se duerme tras 15 minutos sin visitas y tarda unos 30–60 s en despertar. Las investigaciones
-> en cola continúan al despertar. Para que esté siempre activo, cambia `plan: free` por `plan: starter` en Render.
+> en cola o a medias continúan al despertar (hasta 2 minutos después). Para que esté siempre activo, cambia `plan: free` por `plan: starter` en Render.
 
 ---
 
