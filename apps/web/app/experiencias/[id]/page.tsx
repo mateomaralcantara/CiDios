@@ -58,7 +58,7 @@ function Sources({ c, onClose }: { c: PacketClaim; onClose: () => void }) {
     <div role="dialog" aria-modal="true" aria-label="Fuentes" className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
       <aside className="h-full w-full max-w-xl overflow-y-auto p-5" style={{ background: "var(--bg)" }} onClick={(e) => e.stopPropagation()} data-testid="sources-panel">
         <button className="btn ui float-right" onClick={onClose} autoFocus>Cerrar</button>
-        <h2 className="text-xl font-semibold">{c.subject ?? c.slug}</h2>
+        <h2 className="text-xl font-semibold">{c.subject ?? (c.generated_by?.title || c.slug)}</h2>
         <div className="ui mt-1 text-xs"><OriginBadge c={c} /></div>
         <p className="mt-2">{c.statement}</p>
         <div className="ui mt-2 flex flex-wrap gap-2 text-xs">

@@ -20,6 +20,7 @@ export default function Investigar() {
   const [prompt, setPrompt] = useState(EXAMPLE);
   const [modality, setModality] = useState("");
   const [level, setLevel] = useState("general");
+  const [mode, setMode] = useState<"quick" | "deep">("quick");
   const [list, setList] = useState<Inv[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,15 +35,25 @@ export default function Investigar() {
         try {
           const prefs: Record<string, string> = { level };
           if (modality) prefs.modality = modality;
+          if (mode === "deep") { prefs.search_mode = "deep"; if (!modality) prefs.modality = "timeline"; }
           const r = await api<{ run_id: string; reused: boolean }>("/v1/investigations", { token: session!.token, body: { prompt, preferences: prefs } });
           router.push(`/ejecuciones/${r.run_id}${r.reused ? "?reutilizada=1" : ""}`);
         } catch (er) { setErr((er as Error).message); setBusy(false); }
       }}>
         <label className="block text-sm font-semibold" htmlFor="prompt">Pregunta o encargo</label>
         <textarea id="prompt" data-testid="prompt" className="input min-h-40" value={prompt} onChange={(e) => setPrompt(e.target.value)} minLength={10} maxLength={4000} required />
+        <fieldset className="grid gap-3 text-sm sm:grid-cols-2">
+          <legend className="mb-2 font-semibold">Profundidad</legend>
+          {([["quick", "Rápida", "Unas pocas obras clave. Para una primera respuesta."],
+            ["deep", "Profunda", "Divide la pregunta, busca en todo el catálogo, lee cientos de obras y compone una cronología extensa. Tarda varios minutos."]] as const).map(([v, t, desc]) => (
+            <label key={v} className={`card cursor-pointer p-3 ${mode === v ? "ring-2 ring-amber-500" : ""}`}>
+              <input type="radio" name="mode" value={v} checked={mode === v} onChange={() => setMode(v)} data-testid={`mode-${v}`} className="mr-2" />
+              <strong>{t}</strong><span className="muted mt-1 block text-xs">{desc}</span>
+            </label>))}
+        </fieldset>
         <div className="flex flex-wrap gap-3 text-sm">
           <label>Formato <select className="input mt-1 w-auto" value={modality} onChange={(e) => setModality(e.target.value)}>
-            <option value="">Detectar de la consulta</option><option value="article">Artículo enciclopédico</option>
+            <option value="">{mode === "deep" ? "Línea de tiempo extensa" : "Detectar de la consulta"}</option><option value="article">Artículo enciclopédico</option>
             <option value="comparison_matrix">Matriz comparativa</option><option value="timeline">Línea de tiempo</option>
             <option value="gamified_timeline">Línea de tiempo gamificada</option></select></label>
           <label>Nivel <select className="input mt-1 w-auto" value={level} onChange={(e) => setLevel(e.target.value)}>

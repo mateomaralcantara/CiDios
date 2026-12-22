@@ -88,6 +88,8 @@ def interpret(prompt: str, preferences: dict[str, Any] | None = None) -> dict[st
         "audience": prefs.get("level") or "general",
         "time_scope": "full" if (" desde " in f and " hasta " in f) else "unspecified",
         "academic_mode": bool(prefs.get("academic_mode", False)),
+        # La investigación profunda cuesta más tiempo y dinero: solo si se pide expresamente
+        "search_mode": "deep" if prefs.get("search_mode") == "deep" else "quick",
         "ambiguities": ambiguities, "notes": notes,
     }
 
@@ -115,9 +117,10 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
                       "completion_criteria": "Al menos un fragmento recuperado o ausencia documentada"})
     # Dimensiones 1 (textos publicados) y 2 (expertos) cuando hay repositorios externos habilitados
     s = get_settings()
+    deep = intent.get("search_mode") == "deep" and bool(s.connectors_enabled)
     if s.connectors_enabled:
         tasks.append({"key": "acquire_published", "agent": "bibliographic_discoverer", "phase": "ACQUIRING", "depends_on": [],
-                      "input": {"mode": "published", "question": prompt, "topic": intent["topic"]},
+                      "input": {"mode": "deep" if deep else "published", "question": prompt, "topic": intent["topic"]},
                       "completion_criteria": "Obras publicadas del área incorporadas con procedencia, o ausencia documentada"})
         acq_keys.append("acquire_published")
         if "openalex" in s.connectors_enabled:
@@ -127,12 +130,20 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
             acq_keys.append("acquire_experts")
     analysis_deps = list(acq_keys)
     specialist = AREA_SPECIALIST.get(intent["topic"] or "", DEFAULT_SPECIALIST)
-    if gemini.configured() and specialist in operational:
+    if gemini.configured() and specialist in operational and deep:
+        # Una tarea por lote: se leen en paralelo y un reinicio no obliga a repetir (ni a pagar) los ya leídos
+        for i in range(1, s.deep_batches + 1):
+            key = f"extract_{i:02d}"
+            tasks.append({"key": key, "agent": specialist, "phase": "ANALYZING", "depends_on": list(acq_keys),
+                          "input": {"question": prompt, "topic": intent["topic"], "batch": i, "batches": s.deep_batches, "optional": True},
+                          "completion_criteria": f"Lectura {i}: hechos con citas literales y fechas comprobadas en el texto"})
+            analysis_deps.append(key)
+    elif gemini.configured() and specialist in operational:
         tasks.append({"key": "extract", "agent": specialist, "phase": "ANALYZING", "depends_on": list(acq_keys),
                       "input": {"question": prompt, "topic": intent["topic"]},
                       "completion_criteria": "Afirmaciones propuestas con citas literales verificadas"})
         analysis_deps.append("extract")
-    extra_package_deps = [k for k in analysis_deps if k in ("acquire_published", "acquire_experts", "extract")]
+    extra_package_deps = [k for k in analysis_deps if k in ("acquire_published", "acquire_experts") or k.startswith("extract")]
     tasks += [
         {"key": "analyze", "agent": "consensus_analyst", "phase": "ANALYZING", "depends_on": analysis_deps,
          "input": {"mode": "analyze", "topic": intent["topic"]},
@@ -142,7 +153,8 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
          "completion_criteria": "Cada afirmación con balance de evidencia, perspectivas e incertidumbres"},
         {"key": "verify", "agent": "citation_verifier", "phase": "VERIFYING", "depends_on": ["cross_examine"],
          "input": {"mode": "verify"}, "completion_criteria": "Toda cita comprobada literalmente contra su fuente"},
-        {"key": "bibliography", "agent": "provenance_auditor", "phase": "VERIFYING", "depends_on": ["verify"], "input": {},
+        {"key": "bibliography", "agent": "provenance_auditor", "phase": "VERIFYING", "depends_on": ["verify"],
+         "input": {"max_resolve": 100} if deep else {},
          "completion_criteria": "Cada evidencia con referencia numerada, DOI resueltos y obras retractadas excluidas"},
         {"key": "package", "agent": "citation_verifier", "phase": "PACKAGING",
          "depends_on": ["verify", "cross_examine", "analyze", "bibliography"] + extra_package_deps,

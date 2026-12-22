@@ -96,7 +96,8 @@ def check_license(conn: Connection, code: str) -> dict[str, Any]:
     return lic
 
 
-def ingest_document(conn: Connection, doc: DocumentInput, owner_id: str | None) -> dict[str, Any]:
+def ingest_document(conn: Connection, doc: DocumentInput, owner_id: str | None,
+                    embeddings: tuple[list[list[float]], str] | None = None) -> dict[str, Any]:
     check_license(conn, doc.license_code)
     body = normalize_text(doc.body)
     digest = content_hash(body)
@@ -114,15 +115,17 @@ def ingest_document(conn: Connection, doc: DocumentInput, owner_id: str | None) 
     ).fetchone()
     doc_id = row["id"]
     chunks = chunk_text(body)
-    vectors, model = embed_documents([f"{loc}. {content}" for loc, content in chunks])
+    vectors, model = embeddings or embed_documents([f"{loc}. {content}" for loc, content in chunks])
     flagged = 0
+    rows = []
     for i, ((locator, content), vec) in enumerate(zip(chunks, vectors, strict=True)):
         signals = scan(content)
         flagged += bool(signals)
-        conn.execute(
+        rows.append((doc_id, i, locator, content, vec, model, bool(signals), signals))
+    with conn.cursor() as cur:
+        cur.executemany(
             """insert into public.document_chunks (document_id, ordinal, locator, content, embedding, embedding_model,
                  injection_risk, injection_signals) values (%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (doc_id, i, locator, content, vec, model, bool(signals), signals),
-        )
+            rows)
     n = conn.execute("select count(*) as n from public.document_chunks where document_id=%s", (doc_id,)).fetchone()["n"]
     return {"id": str(doc_id), "chunks": n, "flagged_chunks": flagged, "sha256": digest}

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+from ...evidence.service import CATEGORY_LABELS_ES
 from ...experience.contracts import (
     ArticleSection,
     ExperienceSpec,
@@ -17,25 +18,14 @@ from ...experience.contracts import (
     MapPoint,
     MapSpec,
     Mission,
+    PacketClaim,
     Provenance,
     Question,
     Stage,
     TimelineEvent,
 )
+from ...experience.eras import era_of, eras_for
 from ..context import AgentContext
-
-STAGES = [
-    ("antiguedad", "Antigüedad: los primeros testimonios", -10_000, 0, "hasta el s. I a. e. c.",
-     "Antes de los códices: amuletos, papiros y rollos. Aquí verás qué se conserva y qué se discute de su datación."),
-    ("papiros-codices", "Papiros y grandes códices", 1, 499, "s. I – V e. c.",
-     "Los textos cristianos se copian en códices de papiro y luego de pergamino. La datación paleográfica tiene márgenes amplios."),
-    ("edad-media", "Masoretas, Vulgata y Edad Media", 500, 1399, "s. VI – XIV",
-     "Escribas judíos fijan vocales y acentos; la Biblia latina se difunde. Aparecen los códices hebreos completos más antiguos."),
-    ("imprenta", "La imprenta y las primeras ediciones", 1400, 1799, "s. XV – XVIII",
-     "La imprenta multiplica el texto. Las primeras ediciones se basan en pocos manuscritos tardíos."),
-    ("ediciones-criticas", "Descubrimientos y ediciones críticas", 1800, 3000, "s. XIX – hoy",
-     "Grandes hallazgos y ediciones críticas que comparan miles de testimonios. Los autógrafos no se conservan."),
-]
 
 ILLUSTRATION_ALT = {
     "scroll": "Esquema de un rollo", "codex": "Esquema de un códice encuadernado", "papyrus": "Esquema de un fragmento de papiro",
@@ -58,16 +48,22 @@ def _illustration(kind: str | None, title: str) -> Illustration:
         notice="Ilustración esquemática original: representa el tipo de soporte, no reproduce el manuscrito real."))
 
 
+def event_title(c: PacketClaim) -> str:
+    if c.subject or c.generated_by.get("title"):
+        return c.subject or c.generated_by["title"]
+    return c.statement if len(c.statement) <= 80 else c.statement[:80].rsplit(" ", 1)[0] + "…"
+
+
 def _questions(stage_events: list, all_events: list, packet: KnowledgePacket, stage_id: str) -> list[Question]:
     by_id = {c.id: c for c in packet.claims}
     qs: list[Question] = []
     labels = sorted({by_id[e.claim_id].date.label for e in all_events if by_id[e.claim_id].date})
     places = sorted({by_id[e.claim_id].place.name for e in all_events if by_id[e.claim_id].place})
-    cats = sorted({c.category_label for c in packet.claims})
+    cats = sorted(CATEGORY_LABELS_ES.values())
     for i, ev in enumerate(stage_events[:3]):
         c = by_id[ev.claim_id]
         seed = f"{stage_id}:{c.id}"
-        if i % 3 == 0 and c.date:
+        if i % 3 == 0 and c.date and len(labels) > 1:
             distract = [lb for lb in labels if lb != c.date.label][:]
             distract = sorted(distract, key=lambda x: hashlib.sha256((seed + x).encode()).hexdigest())[:3]
             opts, idx = _det_shuffle([c.date.label] + distract, seed)
@@ -76,7 +72,7 @@ def _questions(stage_events: list, all_events: list, packet: KnowledgePacket, st
             qs.append(Question(id=f"q-{stage_id}-{i}", claim_id=c.id, kind="dating",
                                prompt=f"¿Qué datación corresponde a «{ev.title}»?", options=opts, correct_index=idx,
                                explanation=c.statement + unc))
-        elif i % 3 == 1 and c.place:
+        elif i % 3 == 1 and c.place and len(places) > 1:
             distract = sorted([p for p in places if p != c.place.name],
                               key=lambda x: hashlib.sha256((seed + x).encode()).hexdigest())[:3]
             opts, idx = _det_shuffle([c.place.name] + distract, seed)
@@ -97,18 +93,19 @@ def _questions(stage_events: list, all_events: list, packet: KnowledgePacket, st
 
 def compile_timeline(packet: KnowledgePacket, gamified: bool, title: str) -> ExperienceSpec:
     events: list[TimelineEvent] = []
+    eras = eras_for(packet.topic)
     for c in packet.claims:
         if not (c.is_event and c.date):
             continue
-        sid = next(s[0] for s in STAGES if s[2] <= c.date.start <= s[3])
+        sid, name = era_of(c.date.start, eras).id, event_title(c)
         events.append(TimelineEvent(
-            claim_id=c.id, title=c.subject or c.slug, sort_key=float(c.date.start), date_label=c.date.label,
+            claim_id=c.id, title=name, sort_key=float(c.date.start), date_label=c.date.label,
             precision=c.date.precision, stage_id=sid, narration=c.statement,
-            illustration=_illustration(c.illustration_kind, c.subject or c.slug),
+            illustration=_illustration(c.illustration_kind, name),
             place_name=c.place.name if c.place else None))
     events.sort(key=lambda e: (e.sort_key, e.title))
     stages: list[Stage] = []
-    for sid, stitle, _lo, _hi, rlabel, intro in STAGES:
+    for sid, stitle, _lo, _hi, rlabel, intro in eras:
         sev = [e for e in events if e.stage_id == sid]
         if not sev:
             continue

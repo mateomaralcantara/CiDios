@@ -235,8 +235,8 @@ RLS: **activado**
 | `discipline` | `text` | no |  |
 | `category` | `epistemic_category` | no |  |
 | `is_event` | `boolean` | no | `false` |
-| `date_start` | `integer` | sí |  |
-| `date_end` | `integer` | sí |  |
+| `date_start` | `bigint` | sí |  |
+| `date_end` | `bigint` | sí |  |
 | `date_precision` | `date_precision` | no | `'unknown'::date_precision` |
 | `date_label` | `text` | no | `''::text` |
 | `place_entity_id` | `uuid` | sí |  |

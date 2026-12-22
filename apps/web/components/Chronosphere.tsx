@@ -18,9 +18,16 @@ export const CATEGORY_COLOR: Record<string, string> = {
 const colorOf = (c: string) => CATEGORY_COLOR[c] ?? "#a8a29e";
 
 export function formatYear(y: number): string {
+  const n = Math.abs(y), num = (v: number) => v.toLocaleString("es", { maximumFractionDigits: 1 });
+  if (y <= -1_000_000) return `hace ${num(n / 1e6)} ${n === 1e6 ? "millón" : "millones"} de años`;
+  if (y <= -20_000) return `hace ${num(Math.round(n / 1000) * 1000)} años`;
   if (y < 0) return `${Math.abs(y).toLocaleString("es")} a. C.`;
   return y < 1000 ? `${y} d. C.` : String(y);
 }
+
+// Amplitud de un intervalo, legible también en tiempo profundo
+const formatSpan = (y: number) => y >= 1e6 ? `${(y / 1e6).toLocaleString("es", { maximumFractionDigits: 1 })} millones de años` : `${y.toLocaleString("es")} años`;
+const shortName = (c: PacketClaim) => c.subject || c.generated_by?.title || c.statement.slice(0, 70);
 
 interface Item { c: PacketClaim; title: string; start: number; end: number; x: number; x2: number; lane: 0 | 1; sources: number }
 
@@ -57,7 +64,7 @@ function layout(claims: PacketClaim[], titles: Map<string, string>): { items: It
   };
   const items = dated.map((d, i) => ({
     c: d.c, start: d.start, end: d.end, x: anchors[i]!.x, x2: Math.max(anchors[i]!.x, at(d.end)), lane: (i % 2) as 0 | 1,
-    title: titles.get(d.c.id) || d.c.subject || d.c.statement.slice(0, 70),
+    title: titles.get(d.c.id) || shortName(d.c),
     sources: new Set(d.c.evidence.map((e) => e.citation_key ?? e.document.id)).size,
   }));
   const width = (items.length ? Math.max(...items.map((i) => i.x2)) : PAD) + PAD;
@@ -128,7 +135,7 @@ function EventCard({ it, bib, up, active, onOpen }: { it: Item; bib: Map<number,
           <div className="cs-card-more">
             <dl className="cs-facts">
               <div><dt>Fecha</dt><dd>{c.date?.label} · {c.date?.precision_label}</dd></div>
-              {span > 0 && <div><dt>Margen</dt><dd>{formatYear(it.start)} – {formatYear(it.end)} ({span.toLocaleString("es")} años)</dd></div>}
+              {span > 0 && <div><dt>Margen</dt><dd>{formatYear(it.start)} – {formatYear(it.end)} ({formatSpan(span)})</dd></div>}
               {c.place?.name && <div><dt>Lugar</dt><dd>{c.place.name}</dd></div>}
               <div><dt>Tipo</dt><dd>{c.category_label}</dd></div>
               <div><dt>Disciplina</dt><dd>{c.discipline}</dd></div>
@@ -369,7 +376,7 @@ export function Chronosphere({ packet, titles }: { packet: KnowledgePacket; titl
         <Lens item={current} bib={bib} index={sel!} total={items.length}
           onPrev={() => focus(sel! - 1)} onNext={() => focus(sel! + 1)} onClose={() => { setSel(null); setPlaying(false); }} />)}
       {extra && (
-        <Lens item={{ c: extra, title: extra.subject || extra.statement.slice(0, 70), start: 0, end: 0, x: 0, x2: 0, lane: 0, sources: 0 }}
+        <Lens item={{ c: extra, title: shortName(extra), start: 0, end: 0, x: 0, x2: 0, lane: 0, sources: 0 }}
           bib={bib} index={0} total={1} onPrev={() => null} onNext={() => null} onClose={() => setExtra(null)} />)}
 
       {undated.length > 0 && (
@@ -378,7 +385,7 @@ export function Chronosphere({ packet, titles }: { packet: KnowledgePacket; titl
           <div className="ui mt-3 flex flex-wrap justify-center gap-2">
             {undated.map((c) => (
               <button key={c.id} className="cs-filter" onClick={() => { setSel(null); setExtra(c); }} title={c.statement}>
-                <span className="cs-dot" style={{ background: colorOf(c.category) }} />{(c.subject || c.statement).slice(0, 60)}
+                <span className="cs-dot" style={{ background: colorOf(c.category) }} />{shortName(c).slice(0, 60)}
               </button>))}
           </div>
         </div>)}

@@ -76,3 +76,25 @@ intentos, criterio de terminación, checkpoint (sha256 de la salida) y eventos e
 
 `CDD_ENV` = `development` | `test` | `staging` | `production`. Los tokens de desarrollo solo se aceptan en
 `development`/`test` con `CDD_DEV_AUTH=true`.
+
+## Investigación profunda
+
+`preferences.search_mode = "deep"` (en la web: **Investigar → Profunda**). El modo rápido sigue siendo el predeterminado.
+
+```
+acquire_published (modo deep, `harness/agents/deep.py`)
+  ├─ divide la pregunta en 10 subpreguntas con sus consultas (Gemini; sin él, ángulos fijos)
+  ├─ busca en paralelo en OpenAlex (100 por consulta), Crossref, Europe PMC y arXiv, con un tiempo límite por repositorio
+  ├─ elige hasta 300 obras por afinidad, citas, revisión por pares y fechas legibles, por turnos entre subpreguntas
+  └─ incorpora sus resúmenes (y hasta 25 textos completos de Europe PMC cuando la licencia lo permite)
+extract_01 … extract_10   lecturas en paralelo, cada una con su checkpoint y su reserva de gasto
+analyze                   unifica los hechos repetidos entre lecturas
+render                    cronología por épocas, del origen del universo a hoy (`experience/eras.py`)
+```
+
+- **Fechas comprobadas** (`evidence/dates.py`): un año solo se acepta si se lee en el fragmento citado. Si no, el hecho queda sin fecha.
+- **Gasto**: antes de cada lectura se aparta su coste máximo. Si no cabe en el presupuesto, la lectura se omite y la
+  investigación termina con lo ya leído.
+- **Ajustes**: `CDD_DEEP_*` en `config.py`. Límite por usuario: `CDD_DEEP_INVESTIGATIONS_PER_DAY` (3).
+- **Límites**: de la mayoría de las obras de humanidades solo se lee el resumen; el texto completo llega hoy solo de Europe PMC.
+- Requiere la migración `20261222000010_deep_time.sql` (años de más de 2000 millones). Aplícala **antes** de desplegar el código.

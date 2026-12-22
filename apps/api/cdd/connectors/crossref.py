@@ -37,7 +37,8 @@ class CrossrefConnector(Connector):
         return p
 
     def _search(self, query: str, limit: int) -> list[Candidate]:
-        r = self.client().get(f"{BASE}/works", params=self._params(**{"query.bibliographic": query, "rows": limit}))
+        r = self.client().get(f"{BASE}/works", params=self._params(**{
+            "query.bibliographic": query, "rows": limit, "filter": "has-abstract:true"}))   # sin resumen no hay nada que citar
         r.raise_for_status()
         return [item_to_candidate(it) for it in r.json()["message"]["items"]]
 

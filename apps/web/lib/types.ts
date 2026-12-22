@@ -29,7 +29,7 @@ export interface PacketClaim {
   place?: { name: string; lat?: number | null; lon?: number | null } | null;
   subject?: string | null; illustration_kind?: string | null; consensus_note: string; insufficient_evidence_note: string;
   future_research_note: string; review_status: string; evidence: EvidenceItem[]; perspectives: Perspective[];
-  origin?: "curated" | "llm_extracted"; generated_by?: { provider?: string; model?: string };
+  origin?: "curated" | "llm_extracted"; generated_by?: { provider?: string; model?: string; title?: string };
 }
 
 export interface KnowledgePacket {
@@ -41,9 +41,11 @@ export interface KnowledgePacket {
     claims_with_expert_support_pct?: number; evidence_excluded_retracted?: number; doi_resolved?: number };
   dimensions?: {
     library?: { claims_curated: number };
-    published?: { documents: number; sources: string[]; queries: string[]; candidates_seen: number };
+    published?: { documents: number; sources: string[]; queries: string[]; candidates_seen: number;
+      mode?: string; catalog_matches?: number | null; full_texts?: number; subquestions?: string[] };
     experts?: { experts: { name: string; h_index: number; institution?: string }[]; documents: number; note?: string | null };
-    llm?: { model: string; proposed: number; accepted: number; unanswered: string };
+    llm?: { model: string; proposed: number; accepted: number; unanswered: string; readings?: number; readings_failed?: number;
+      fragments_read?: number; dates_removed?: number };
   };
 }
 

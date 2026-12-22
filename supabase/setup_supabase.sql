@@ -913,6 +913,12 @@ grant execute on function public.hybrid_search(text, vector, int, text, text) to
 comment on function public.hybrid_search(text, vector, int, text, text) is 'Búsqueda textual, semántica o híbrida sobre la biblioteca (respeta RLS). Llamable por RPC.';
 create index if not exists document_chunks_embedding_model_idx on public.document_chunks (embedding_model);
 
+-- ######## 20261222000010_deep_time ########
+-- Las líneas de tiempo extensas llegan hasta el origen del universo (−13 800 000 000), que no cabe en int4.
+alter table public.claims
+  alter column date_start type bigint,
+  alter column date_end type bigint;
+
 -- ######## registro de migraciones (compatible con Supabase CLI) ########
 create schema if not exists supabase_migrations;
 create table if not exists supabase_migrations.schema_migrations (version text not null primary key, statements text[], name text);
@@ -925,7 +931,8 @@ insert into supabase_migrations.schema_migrations (version, name) values
   ('20261110000006', 'no_evidence_status'),
   ('20261110000007', 'sources_llm_bibliography'),
   ('20261111000008', 'editorial_review'),
-  ('20261111000009', 'search_by_embedding_model')
+  ('20261111000009', 'search_by_embedding_model'),
+  ('20261222000010', 'deep_time')
 on conflict (version) do nothing;
 
 commit;

@@ -7,6 +7,9 @@ from ..config import get_settings
 from .base import Author, Candidate, Connector, clean_doi
 
 BASE = "https://api.openalex.org"
+# Solo los campos que se usan: con 100-200 obras por página la respuesta completa pesa varios MB
+FIELDS = ("id,doi,display_name,publication_year,type,language,authorships,cited_by_count,is_retracted,open_access,"
+          "primary_location,primary_topic,abstract_inverted_index")
 
 
 def abstract_from_index(inv: dict[str, list[int]] | None) -> str | None:
@@ -63,9 +66,11 @@ class OpenAlexConnector(Connector):
 
     def _search(self, query: str, limit: int) -> list[Candidate]:
         r = self.client().get(f"{BASE}/works", params=self._params(
-            search=query, filter="has_abstract:true", **{"per-page": limit}))
+            search=query, filter="has_abstract:true", select=FIELDS, **{"per-page": min(limit, 200)}))
         r.raise_for_status()
-        return [work_to_candidate(w) for w in r.json()["results"]]
+        data = r.json()
+        self.last_total = (data.get("meta") or {}).get("count")
+        return [work_to_candidate(w) for w in data["results"]]
 
     def author(self, author_id: str) -> dict[str, Any]:
         aid = author_id.rsplit("/", 1)[-1]

@@ -13,6 +13,7 @@ from ...library.embeddings import _norm
 from ...library.external import ingest_candidate
 from ...providers import gemini
 from ..context import AgentContext
+from . import deep
 
 # Consultas de respaldo (en inglés: la mayor parte de la literatura académica lo está)
 AREA_EN: dict[str, str] = {
@@ -72,6 +73,8 @@ def _relevance(question: str, title: str, abstract: str | None) -> float:
 
 def bibliographic_discoverer(ctx: AgentContext) -> dict[str, Any]:
     mode = ctx.task_input.get("mode", "published")
+    if mode == "deep":
+        return deep.discover(ctx)
     return _published(ctx) if mode == "published" else _experts(ctx)
 
 

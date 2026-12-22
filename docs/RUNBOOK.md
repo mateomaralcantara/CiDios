@@ -70,6 +70,6 @@ Guía completa paso a paso: **[`docs/SUPABASE.md`](SUPABASE.md)**. Resumen:
 ## Operación
 - Centro de control: `/admin` (solo propietario): agentes, ejecuciones, costes, presupuestos, calidad, usuarios,
   modelos y conectores, publicaciones.
-- Ejecución atascada: si el worker murió, el arrendamiento caduca a los 10 minutos y otra instancia la retoma. Las
+- Ejecución atascada: si el worker murió, el arrendamiento caduca a los 2 minutos y otra instancia la retoma. Las
   tareas completadas se reutilizan desde su checkpoint.
 - Conectores externos: `CDD_CONNECTORS_ENABLED='["openalex","crossref"]'` (requiere salida de red a esos hosts).

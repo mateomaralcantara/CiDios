@@ -54,6 +54,16 @@ class Settings(BaseSettings):
     llm_max_chunks: int = 24                    # fragmentos máximos que se envían al modelo por investigación
     llm_max_claims: int = 12                    # afirmaciones máximas que se le piden
 
+    # --- Investigación profunda: busca en todo el catálogo, reparte la lectura en lotes y compone cronologías extensas ---
+    deep_subquestions: int = 10                 # en cuántas subpreguntas se divide la investigación
+    deep_results_per_query: int = 100           # resultados por consulta en OpenAlex (máximo 200)
+    deep_max_works: int = 300                   # obras que se incorporan a la biblioteca
+    deep_fulltext_max: int = 25                 # artículos leídos con su texto completo
+    deep_batches: int = 10                      # lecturas del modelo, cada una con su propio punto de recuperación
+    deep_chunks_per_batch: int = 40
+    deep_claims_per_batch: int = 20
+    deep_investigations_per_day: int = 3        # por usuario (el propietario está exento; 0 = sin límite)
+
     # Opcional (aún no lo usan los agentes)
     anthropic_api_key: str = Field(default="", repr=False)
 

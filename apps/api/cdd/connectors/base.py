@@ -68,6 +68,7 @@ class ConnectorReport:
     ok: bool
     candidates: list[Candidate] = field(default_factory=list)
     error: str | None = None
+    total: int | None = None         # obras del catálogo que coinciden con la consulta
 
     def as_dict(self) -> dict[str, Any]:
         return {"connector": self.connector, "query": self.query, "ok": self.ok, "error": self.error,
@@ -94,6 +95,7 @@ class Connector:
 
     def __init__(self, client: httpx.Client | None = None):
         self._client = client
+        self.last_total: int | None = None
 
     def client(self) -> httpx.Client:
         if self._client is None:
@@ -105,7 +107,9 @@ class Connector:
 
     def search(self, query: str, limit: int = 5) -> ConnectorReport:
         try:
-            return ConnectorReport(self.name, query, True, self._search(query, limit))
+            self.last_total = None
+            found = self._search(query, limit)
+            return ConnectorReport(self.name, query, True, found, total=self.last_total)
         except httpx.HTTPStatusError as e:
             body = e.response.text[:200].replace("\n", " ")
             return ConnectorReport(self.name, query, False, error=f"HTTP {e.response.status_code}: {body}")

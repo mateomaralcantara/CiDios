@@ -41,10 +41,23 @@ def upsert_reference(conn: Connection, c: Candidate, tier: str) -> str:
          json.dumps(ids), tier, c.doi, c.url, c.openalex_id, c.venue_type, c.cited_by, c.is_retracted, c.source)).fetchone()["id"])
 
 
+def usable(c: Candidate) -> bool:
+    return bool(not c.is_retracted and c.abstract and len(c.abstract) >= MIN_ABSTRACT_CHARS)
+
+
+def document_body(c: Candidate) -> str:
+    authors = ", ".join(a.name for a in c.authors[:6]) + (" et al." if len(c.authors) > 6 else "")
+    full = (c.extra or {}).get("full_text")
+    return (f"# {c.title}\n\n## Datos de la obra\n\n{authors or 'Autoría no indicada'} ({c.year or 's. f.'}). "
+            f"{c.venue or ''}{'. DOI: ' + c.doi if c.doi else ''}\n\n## Resumen\n\n{c.abstract}"
+            + (f"\n\n{full}" if full else ""))
+
+
 def ingest_candidate(conn: Connection, c: Candidate, *, run_id: str, dimension: str, tier: str | None = None,
-                     expert: dict[str, Any] | None = None) -> dict[str, Any] | None:
+                     expert: dict[str, Any] | None = None,
+                     embeddings: tuple[list[list[float]], str] | None = None) -> dict[str, Any] | None:
     """Devuelve {document_id, reference_id, chunk_ids, reused} o None si la obra no tiene resumen utilizable."""
-    if c.is_retracted or not c.abstract or len(c.abstract) < MIN_ABSTRACT_CHARS:
+    if not usable(c):
         return None
     tier = tier or c.tier
     ref_id = upsert_reference(conn, c, tier)
@@ -53,11 +66,8 @@ def ingest_candidate(conn: Connection, c: Candidate, *, run_id: str, dimension: 
         existing = conn.execute("select id, source_tier from public.documents where doi is not null and lower(doi)=lower(%s)",
                                 (c.doi,)).fetchone()
     if existing is None:
-        authors = ", ".join(a.name for a in c.authors[:6]) + (" et al." if len(c.authors) > 6 else "")
         full = (c.extra or {}).get("full_text")
-        body = (f"# {c.title}\n\n## Datos de la obra\n\n{authors or 'Autoría no indicada'} ({c.year or 's. f.'}). "
-                f"{c.venue or ''}{'. DOI: ' + c.doi if c.doi else ''}\n\n## Resumen\n\n{c.abstract}"
-                + (f"\n\n{full}" if full else ""))
+        body = document_body(c)
         license_code = (c.extra or {}).get("full_text_license") if full else "CITATION-ONLY"
         rights = (f"Texto completo de acceso abierto ({c.license}); se reproduce con atribución. Metadatos vía {c.source}."
                   if full else f"Resumen publicado de la obra, almacenado como extracto para cita con atribución. Metadatos vía {c.source}.")
@@ -73,7 +83,7 @@ def ingest_candidate(conn: Connection, c: Candidate, *, run_id: str, dimension: 
                 language=c.language or "en", identifier=c.doi or c.raw_id,
                 rights_statement=rights,
                 provenance={k: v for k, v in prov.items() if v is not None}, visibility="public", review_status="pending_review",
-                cites=[ref_id]), owner_id=None)
+                cites=[ref_id]), owner_id=None, embeddings=embeddings)
             doc_id, reused = res["id"], False
         except DuplicateDocument as e:
             doc_id, reused = e.existing_id, True

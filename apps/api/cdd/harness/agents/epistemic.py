@@ -23,17 +23,54 @@ from ...experience.contracts import (
     Place,
     packet_hash,
 )
+from ...experience.eras import UNIVERSAL
+from ...library.embeddings import _norm
 from ...providers import gemini
 from ..context import AgentContext, NoEvidence
 
 ERA_BOUNDS = [(-10_000, 0, "Antigüedad (a. e. c.)"), (1, 399, "Siglos I–IV"), (400, 1399, "Antigüedad tardía y Edad Media"),
               (1400, 1799, "Imprenta, Renacimiento y Reforma"), (1800, 3000, "Época contemporánea")]
+DUPLICATE_SIMILARITY = 0.6
+
+
+def _name(c: dict[str, Any]) -> str:
+    return c["subject_name"] or (c.get("generated_by") or {}).get("title") or c["slug"]
+
+
+def _coverage(claims: list[dict[str, Any]], topic: str | None) -> tuple[dict[str, int], list[str]]:
+    bible = topic == "biblia-manuscritos-critica-textual"
+    bounds = ERA_BOUNDS if bible else [(e.lo, e.hi, e.title) for e in UNIVERSAL]
+    coverage = {label: 0 for *_, label in bounds}
+    for c in claims:
+        if c["date_start"] is not None:
+            for lo, hi, label in bounds:
+                if lo <= c["date_start"] <= hi:
+                    coverage[label] += 1
+    labels = list(coverage)
+    if not bible:       # en la escala universal solo es una laguna lo que queda ENTRE épocas documentadas
+        used = [i for i, k in enumerate(labels) if coverage[k]]
+        labels = labels[used[0]:used[-1] + 1] if used else []
+    return coverage, [k for k in labels if not coverage[k]]
+
+
+def merge_duplicates(claims: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Lecturas distintas pueden extraer el mismo hecho: se conserva la versión con más evidencia. Las curadas no se tocan."""
+    kept: list[tuple[set[str], dict[str, Any]]] = []
+    out = [c for c in claims if (c.get("origin") or "curated") == "curated"]
+    drafts = [c for c in claims if c.get("origin") == "llm_extracted"]
+    for c in sorted(drafts, key=lambda c: (-len(c["evidence"]), c["slug"])):
+        words = {w[:6] for w in _norm(c["statement"])}
+        if any(k["date_start"] == c["date_start"] and len(words & w) >= DUPLICATE_SIMILARITY * len(words | w) for w, k in kept):
+            continue
+        kept.append((words, c))
+    out += [c for _, c in kept]
+    return sorted(out, key=lambda c: (c["date_start"] is None, c["date_start"] or 0, c["slug"])), len(claims) - len(out)
 
 
 def _all_claim_ids(ctx: AgentContext) -> list[str]:
     ids: list[str] = []
     for key, out in ctx.deps.items():
-        if key.startswith("acquire_") or key == "extract":
+        if key.startswith(("acquire_", "extract")):
             ids += [c for c in out.get("claim_ids", []) if c not in ids]
     return ids
 
@@ -43,7 +80,7 @@ def consensus_analyst(ctx: AgentContext) -> dict[str, Any]:
     if ctx.task_input["mode"] == "analyze":
         ids = _all_claim_ids(ctx)
         with ctx.as_owner() as conn:
-            claims = get_claims(conn, ids, with_evidence=False)
+            claims, merged = merge_duplicates(get_claims(conn, ids))
             topic = ctx.task_input.get("topic")
             area = conn.execute("select title, content_status from public.topics where slug = %s", (topic,)).fetchone() if topic else None
         if not claims:
@@ -53,7 +90,7 @@ def consensus_analyst(ctx: AgentContext) -> dict[str, Any]:
             else:
                 msg = "No hay evidencia verificada en la biblioteca para esta pregunta, y no se reconoció un área de la enciclopedia."
             ext_docs = sum(len(ctx.deps.get(k, {}).get("documents", [])) for k in ("acquire_published", "acquire_experts"))
-            if ext_docs and "extract" not in ctx.deps and not gemini.configured():
+            if ext_docs and not any(k.startswith("extract") for k in ctx.deps) and not gemini.configured():
                 msg += (f" Se incorporaron {ext_docs} obras publicadas a la biblioteca, pero sin un LLM configurado "
                         "(CDD_GEMINI_API_KEY) no se pueden convertir en afirmaciones citadas.")
             raise NoEvidence(msg + " No se genera contenido sin fuentes.", {
@@ -61,13 +98,9 @@ def consensus_analyst(ctx: AgentContext) -> dict[str, Any]:
                 "suggestions": ["Aporta documentos con derechos de uso en la Biblioteca (o pide a un editor que los revise y publique).",
                                 "Reformula la pregunta con términos más concretos.",
                                 "Cuando estén activos los conectores y la extracción asistida, se podrán incorporar fuentes externas."]})
-        coverage: dict[str, int] = {label: 0 for *_, label in ERA_BOUNDS}
-        for c in claims:
-            if c["date_start"] is not None:
-                for lo, hi, label in ERA_BOUNDS:
-                    if lo <= c["date_start"] <= hi:
-                        coverage[label] += 1
-        gaps = [k for k, v in coverage.items() if v == 0]
+        if merged:
+            ctx.log(f"{merged} hechos repetidos entre lecturas se han unificado")
+        coverage, gaps = _coverage(claims, topic)
         if gaps:
             ctx.log(f"Períodos sin afirmaciones verificables en la biblioteca: {', '.join(gaps)}", level="warning")
         by_cat: dict[str, int] = {}
@@ -92,9 +125,9 @@ def consensus_analyst(ctx: AgentContext) -> dict[str, Any]:
         if not bal["challenges"] and c["category"] in ("contested",):
             flags.append("controversia_sin_evidencia_contraria_en_biblioteca")
         if c["insufficient_evidence_note"]:
-            uncertainties.append(f"{c['subject_name'] or c['slug']}: {c['insufficient_evidence_note']}")
+            uncertainties.append(f"{_name(c)}: {c['insufficient_evidence_note']}")
         if c["category"] in ("contested", "open_question"):
-            uncertainties.append(f"{c['subject_name'] or c['slug']}: {c['statement']}")
+            uncertainties.append(f"{_name(c)}: {c['statement']}")
         examined.append({"claim_id": c["id"], "balance": bal, "flags": flags, "perspectives": len(c["perspectives"])})
     one_sided = [e["claim_id"] for e in examined if e["balance"]["challenges"] == 0]
     ctx.log(f"{len(examined)} afirmaciones contrastadas; {len(examined) - len(one_sided)} con evidencia contraria registrada")
@@ -198,16 +231,26 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
     if "acquire_published" in ctx.deps:
         d1 = ctx.deps["acquire_published"]
         dims["published"] = {"documents": len(d1.get("documents", [])), "sources": d1.get("sources", []),
-                             "queries": d1.get("queries", []), "candidates_seen": d1.get("candidates_seen", 0)}
+                             "queries": d1.get("queries", []), "candidates_seen": d1.get("candidates_seen", 0),
+                             "mode": d1.get("mode", "quick"), "catalog_matches": d1.get("catalog_matches"),
+                             "full_texts": d1.get("full_texts", 0),
+                             "subquestions": [q["question"] for q in d1.get("subquestions", [])]}
     if "acquire_experts" in ctx.deps:
         d2 = ctx.deps["acquire_experts"]
         dims["experts"] = {"experts": [{k: x.get(k) for k in ("name", "h_index", "institution", "openalex_id")}
                                        for x in d2.get("experts", [])],
                            "documents": len(d2.get("documents", [])), "note": d2.get("note")}
-    if "extract" in ctx.deps:
-        ex = ctx.deps["extract"]
-        dims["llm"] = {"model": ex.get("model"), "proposed": ex.get("proposed", 0), "accepted": ex.get("accepted", 0),
-                       "unanswered": ex.get("unanswered", "")}
+    readings = [v for k, v in sorted(ctx.deps.items()) if k.startswith("extract")]
+    if readings:
+        failed = sum(bool(x.get("llm_error")) for x in readings)
+        dims["llm"] = {"model": next((x["model"] for x in readings if x.get("model")), None),
+                       "proposed": sum(x.get("proposed", 0) for x in readings), "accepted": sum(x.get("accepted", 0) for x in readings),
+                       "unanswered": " ".join(x["unanswered"] for x in readings if x.get("unanswered"))[:2000],
+                       "readings": sum(bool(x.get("chunks_sent")) for x in readings), "readings_failed": failed,
+                       "fragments_read": sum(x.get("chunks_sent", 0) for x in readings),
+                       "dates_removed": sum(x.get("undated", 0) for x in readings)}
+        if failed and len(readings) > 1:
+            limitations.append(f"{failed} de las lecturas previstas no se completaron: la cronología puede tener lagunas.")
     packet = KnowledgePacket(
         run_id=ctx.run_id, question=run["prompt"], topic=(run["intent"] or {}).get("topic"),
         generated_at=datetime.now(UTC).isoformat(), claims=pclaims, excluded_claims=ver["rejected"] + retracted_out,

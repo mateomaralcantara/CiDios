@@ -6,7 +6,7 @@ import { Chronosphere } from "@/components/Chronosphere";
 import { API_URL, api, formatDate, formatUsd } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { streamEvents } from "@/lib/sse";
-import type { Experience } from "@/lib/types";
+import type { Experience, KnowledgePacket } from "@/lib/types";
 
 interface Task { task_key: string; agent_code: string; phase: string; depends_on: string[]; status: string; attempts: number; cost_usd: string;
   allowed_tools: string[]; agent_version: string; completion_criteria: string; error: string | null; started_at: string | null; finished_at: string | null }
@@ -36,6 +36,26 @@ const HUMAN_STATE: Record<string, string> = {
   PARTIAL: "Sin evidencia suficiente", PAUSED: "En pausa", AWAITING_APPROVAL: "Esperando aprobación", BUDGET_EXHAUSTED: "Detenida por presupuesto",
 };
 const TECHNICAL = /usd|coste|presupuesto|token|modelo|model|gemini|checkpoint|sha256|llm|reserva|intento/i;
+
+// Embudo de una investigación profunda: del catálogo a los hechos comprobados
+function Reach({ packet }: { packet: KnowledgePacket }) {
+  const p = packet.dimensions?.published, l = packet.dimensions?.llm;
+  if (p?.mode !== "deep") return null;
+  const steps: [number, string][] = [[p.catalog_matches ?? 0, "coincidencias en el catálogo"], [p.candidates_seen, "obras revisadas"],
+    [p.documents, "obras incorporadas"], [l?.fragments_read ?? 0, "fragmentos leídos"], [packet.claims.length, "hechos con cita comprobada"]];
+  return (
+    <div className="mx-auto mt-6 max-w-5xl" data-testid="reach">
+      <ol className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {steps.map(([n, label]) => <li key={label} className="cs-stat"><span className="cs-stat-n">{n.toLocaleString("es")}</span><span className="muted text-xs">{label}</span></li>)}
+      </ol>
+      {(p.subquestions?.length ?? 0) > 0 && (
+        <details className="card prose-left mt-3 p-4 text-left text-sm">
+          <summary className="cursor-pointer font-semibold">Cómo se dividió la pregunta ({p.subquestions!.length} líneas de búsqueda)</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5">{p.subquestions!.map((q) => <li key={q}>{q}</li>)}</ul>
+        </details>)}
+    </div>
+  );
+}
 
 export default function RunPage() {
   const { id } = useParams<{ id: string }>();
@@ -157,6 +177,7 @@ export default function RunPage() {
         <section className="mt-10">
           <h2 className="text-3xl">Lo que dicen las fuentes</h2>
           <p className="muted mx-auto mt-1 max-w-2xl text-base">Cada punto es un hecho respaldado por citas literales comprobadas. Toca uno para ver sus fuentes y las posturas que lo discuten.</p>
+          <Reach packet={exp.knowledge_packet} />
           <div className="mt-6"><Chronosphere packet={exp.knowledge_packet} titles={titles} /></div>
           {exp.knowledge_packet.uncertainties.length > 0 && (
             <div className="card prose-left mx-auto mt-8 max-w-3xl p-5">

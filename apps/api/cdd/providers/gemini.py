@@ -20,6 +20,8 @@ class GeminiError(RuntimeError):
     def __init__(self, message: str, status: int | None = None, retryable: bool = False):
         super().__init__(message)
         self.status, self.retryable = status, retryable
+        self.truncated = False
+        self.usage: dict[str, Any] | None = None      # tokens ya consumidos aunque la respuesta no sirva
 
 
 @dataclass
@@ -149,6 +151,9 @@ class GeminiClient:
         try:
             data = json.loads(text)
         except ValueError as e:
-            raise GeminiError(f"Gemini devolvió JSON no válido (finishReason={finish}). Prueba a subir maxOutputTokens.") from e
+            err = GeminiError(f"Gemini devolvió JSON no válido (finishReason={finish}). Prueba a subir maxOutputTokens.")
+            err.truncated = finish == "MAX_TOKENS"
+            err.usage = {"provider": "gemini", "model": self.model, "input_tokens": tin, "output_tokens": tout, "usd": round(usd, 6)}
+            raise err from e
         return LLMResult(data=data, text=text, model=payload.get("modelVersion") or self.model, input_tokens=tin,
                          output_tokens=tout, usd=usd, finish_reason=finish, latency_s=round(latency, 2))

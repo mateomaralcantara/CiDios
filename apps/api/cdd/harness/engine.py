@@ -212,7 +212,9 @@ def execute_task(run_id: str, task_key: str) -> None:
             raise Halt("FAILED", f"La tarea {task_key} se interrumpió {task['attempts']} veces")
     with service_tx() as conn:
         decision = budget.reserve(conn, run_id=run_id, agent=agent, estimate=estimate)
-    if not decision.allow:
+    if not decision.allow and task["input"].get("optional"):
+        estimate = Decimal(0)     # lectura prescindible: el agente la omitirá y la investigación termina con lo ya reunido
+    elif not decision.allow:
         raise Halt("BUDGET_EXHAUSTED", decision.reason)
     _advance_to(run_id, task["phase"])
 

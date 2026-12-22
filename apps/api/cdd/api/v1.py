@@ -196,6 +196,15 @@ def create_investigation(body: InvestigationIn, p: Principal = Depends(require_u
                                 where owner_id=%s and created_at > now() - interval '1 hour'""", (p.user_id,)).fetchone()["n"]
         if n >= limit:
             raise HTTPException(429, f"Has alcanzado el límite de {limit} investigaciones por hora. Inténtalo más tarde.")
+    daily = get_settings().deep_investigations_per_day
+    if body.preferences.get("search_mode") == "deep" and daily > 0 and not p.is_owner:
+        with service_tx() as conn:
+            n = conn.execute("""select count(*) n from public.investigations where owner_id=%s
+                                and preferences->>'search_mode' = 'deep' and created_at > now() - interval '1 day'""",
+                             (p.user_id,)).fetchone()["n"]
+        if n >= daily:
+            raise HTTPException(429, f"Has alcanzado el límite de {daily} investigaciones profundas al día. "
+                                     "Puedes seguir investigando en modo rápido.")
     try:
         return engine.create_investigation(p, body.prompt, body.preferences, body.budget_usd, body.force_new)
     except engine.PolicyError as e:

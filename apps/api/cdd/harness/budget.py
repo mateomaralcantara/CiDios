@@ -72,6 +72,16 @@ def reserve(conn: Connection, *, run_id: str, agent: dict, estimate: Decimal, pr
     return decision
 
 
+def hold(conn: Connection, *, run_id: str, agent_code: str, amount: Decimal, provider: str) -> BudgetDecision:
+    """Aparta el coste máximo de una llamada ANTES de hacerla. Varias lecturas en paralelo no pueden pasarse juntas del tope."""
+    agent = conn.execute("select code, max_cost_per_run_usd from public.agent_definitions where code=%s", (agent_code,)).fetchone()
+    return reserve(conn, run_id=run_id, agent=agent, estimate=amount, provider=provider)
+
+
+def release(conn: Connection, *, run_id: str, amount: Decimal) -> None:
+    conn.execute("update public.harness_runs set spent_usd = greatest(0, spent_usd - %s) where id=%s", (amount, run_id))
+
+
 def approval_threshold(conn: Connection) -> Decimal:
     p = _policy(conn, "investigation", "*", "per_run")
     return Decimal(p["auto_approve_below_usd"]) if p else Decimal("0.50")
