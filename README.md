@@ -15,6 +15,15 @@ backend, agentes, configuración y despliegue.
 
 ![Línea de tiempo gamificada](docs/screenshots/2-linea-de-tiempo.png)
 
+## Probar en tu PC sin tocar la base pública
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\probar-local.ps1
+```
+
+Arranca una base local propia (sin Docker), la API y la web en una sola ventana, con las claves de `apps/api/.env`.
+Ctrl+C lo cierra todo; `-Reiniciar` empieza de cero. Solo el gasto de Gemini es real.
+
 ## Estado (fase 1, MVP)
 
 - ✅ **Prueba final obligatoria superada en un navegador real**: 16/16 comprobaciones (`apps/web/e2e/final-test.mjs`).

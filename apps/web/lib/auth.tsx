@@ -22,10 +22,12 @@ interface AuthCtx {
 
 const Ctx = createContext<AuthCtx | null>(null);
 const KEY = "cdd.dev-session";
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+// Prueba local aislada (python -m cdd.probar_local): ignora el Supabase de .env.local y usa los accesos de desarrollo
+const LOCAL_TEST = process.env.NEXT_PUBLIC_LOCAL_TEST === "true";
+const SUPABASE_URL = LOCAL_TEST ? undefined : process.env.NEXT_PUBLIC_SUPABASE_URL;
 // Clave pública del proyecto: «publishable key» (sb_publishable_…) o la «anon key» clásica. NUNCA la secret/service_role.
 const SUPABASE_ANON = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const DEV_AUTH = process.env.NEXT_PUBLIC_DEV_AUTH === "true";
+const DEV_AUTH = LOCAL_TEST || process.env.NEXT_PUBLIC_DEV_AUTH === "true";
 // Se lee al cargar el módulo, antes de que supabase-js procese y borre los parámetros del enlace del correo
 const INITIAL_URL = typeof window !== "undefined" ? `${window.location.search}&${window.location.hash.replace(/^#/, "")}` : "";
 const URL_PARAMS = new URLSearchParams(INITIAL_URL.replace(/^\?/, ""));
