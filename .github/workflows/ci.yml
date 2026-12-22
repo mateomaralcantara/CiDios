@@ -57,7 +57,7 @@ jobs:
       - run: docker run --rm cdd-api python -c "import cdd.main"
 
   e2e:   # prueba final en un navegador real contra la pila completa
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # Playwright 1.56 no admite Ubuntu 26.04 (el actual «latest»)
     needs: [api, web]
     services:
       postgres:
