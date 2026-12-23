@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnswerCard } from "@/components/AnswerCard";
 import { Chronosphere } from "@/components/Chronosphere";
 import { CategoryChip } from "@/components/ClaimCard";
 import { IllustrationFigure } from "@/components/Illustration";
@@ -181,6 +182,7 @@ export default function ExperiencePage() {
     return (
       <article>
         <h1 className="text-3xl font-bold">{spec.title}</h1>
+        <AnswerCard packet={packet} />
         {spec.sections.map((s) => (
           <section key={s.heading} className="mt-8"><h2 className="text-2xl font-semibold">{s.heading}</h2><p className="muted">{s.intro}</p>
             {s.claim_ids.map((cid) => { const c = claims.get(cid)!; return (
@@ -213,6 +215,7 @@ export default function ExperiencePage() {
           <span className="text-sm" data-testid="progress">{token && !progress ? "Cargando tu progreso…" : `Progreso: ${progress?.completed_missions.length ?? 0}/${totalMissions} misiones · ${progress?.score ?? 0} puntos`}
             {!session && <> · <Link className="underline" href="/entrar">entra</Link> para guardar tu progreso</>}</span>)}
       </div>
+      <AnswerCard packet={packet} />
       <ul className="ui muted mt-3 list-disc pl-5 text-xs">{spec.notices.map((n) => <li key={n}>{n}</li>)}</ul>
 
       <section className="mt-8" aria-label="Cronosfera">

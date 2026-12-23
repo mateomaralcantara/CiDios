@@ -35,9 +35,10 @@ class LLMResult:
     finish_reason: str = ""
     latency_s: float = 0.0
     meta: dict = field(default_factory=dict)
+    provider: str = "gemini"
 
     def usage(self) -> dict[str, Any]:
-        return {"provider": "gemini", "model": self.model, "input_tokens": self.input_tokens,
+        return {"provider": self.provider, "model": self.model, "input_tokens": self.input_tokens,
                 "output_tokens": self.output_tokens, "usd": round(self.usd, 6)}
 
 
@@ -71,6 +72,11 @@ def _friendly(status: int, body: str) -> GeminiError:
 
 
 class GeminiClient:
+    provider = "gemini"
+
+    def max_prompt_chars(self) -> int:
+        return 2_000_000
+
     def __init__(self, api_key: str | None = None, model: str | None = None):
         s = get_settings()
         self.api_key = api_key or s.gemini_api_key

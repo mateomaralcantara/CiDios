@@ -82,7 +82,7 @@ def plan_subquestions(question: str, topic: str | None, n: int) -> tuple[list[di
         except gemini.GeminiError as e:
             error = str(e)
             usage += [e.usage] if e.usage else []
-    base, _ = plan_queries(question, topic, use_llm=False)
+    base, _ = plan_queries(question, topic)
     seed = base[-1]                      # la consulta del área en inglés, o los términos de la propia pregunta
     out = [{"question": f"{label}: {question[:200]}", "queries": [f"{seed} {angle}".strip()]} for angle, label in FALLBACK_ANGLES[:n]]
     if len(base) > 1:

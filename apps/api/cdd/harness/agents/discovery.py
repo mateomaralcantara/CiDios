@@ -11,7 +11,7 @@ from ...connectors.registry import CONNECTORS, sources_for
 from ...db import service_tx
 from ...library.embeddings import _norm
 from ...library.external import ingest_candidate
-from ...providers import gemini
+from ...providers import llm
 from ..context import AgentContext
 from . import deep
 
@@ -33,20 +33,22 @@ AREA_EN: dict[str, str] = {
 PLANNER_TOKENS = 8192
 UNDERSTAND = ("La pregunta puede venir con faltas de ortografía o en lenguaje cotidiano: interpreta lo que la persona quiere saber y usa "
               "los términos con que lo estudian los especialistas. Si da por supuesta una creencia, cubre tanto lo que dicen los textos y "
-              "tradiciones como lo que dicen las ciencias y la crítica histórica.")
+              "tradiciones como lo que dicen las ciencias y la crítica histórica. Lo primero es buscar el dato exacto que se pregunta "
+              "(medición, fecha o cifra) tal como lo publica la ciencia; si la pregunta es sobre un personaje o relato religioso, busca "
+              "también lo que la ciencia sí mide de ese asunto (por ejemplo, para Adán: Homo sapiens origin age fossil evidence).")
 
 QUERY_SCHEMA = {"type": "OBJECT", "properties": {
     "queries_en": {"type": "ARRAY", "items": {"type": "STRING"}},
     "queries_es": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["queries_en", "queries_es"]}
 
 
-def plan_queries(question: str, topic: str | None, use_llm: bool = True) -> tuple[list[str], list[dict]]:
-    """Consultas bibliográficas. Con Gemini: 3-5 en inglés y 1-2 en español. Sin Gemini: respaldo determinista.
+def plan_queries(question: str, topic: str | None, client: Any = None) -> tuple[list[str], list[dict]]:
+    """Consultas bibliográficas. Con modelo: 3-5 en inglés y 1-2 en español. Sin él: respaldo determinista.
 
-    Si Gemini falla lanza GeminiError: quien llama decide el respaldo y deja constancia del motivo."""
+    Si el modelo falla lanza LLMError: quien llama decide el respaldo y deja constancia del motivo."""
     usage: list[dict] = []
-    if use_llm and gemini.configured():
-        res = gemini.GeminiClient().generate_json(
+    if client is not None:
+        res = client.generate_json(
             "Eres un bibliotecario académico. Generas consultas breves (3-8 palabras clave) para buscar literatura "
             "académica revisada por pares en OpenAlex, Crossref, Europe PMC y arXiv. Sin operadores booleanos. " + UNDERSTAND,
             f"Pregunta de investigación: {question}\nÁrea: {topic or 'no identificada'}\n"
@@ -86,15 +88,23 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
     question, topic = ctx.task_input["question"], ctx.task_input.get("topic")
     usage: list[dict] = []
     planner_error = None
-    if gemini.configured():
+    errors: list[str] = []
+    queries: list[str] = []
+    if llm.configured():
         ctx.tool("llm.generate")
-    try:
-        queries, usage = plan_queries(question, topic)
-    except gemini.GeminiError as e:
-        ctx.log(f"Gemini no pudo planificar las consultas ({e}); se usan consultas de respaldo", level="warning")
-        planner_error = str(e)
-        queries, _ = plan_queries(question, topic, use_llm=False)
-        usage = [e.usage] if e.usage else []
+        for client in llm.clients(False, errors.append):
+            try:
+                queries, used = plan_queries(question, topic, client)
+                usage += used
+                break
+            except llm.LLMError as e:
+                errors.append(str(e))
+                usage += [e.usage] if e.usage else []
+    if errors:
+        ctx.log(f"Un modelo no pudo planificar las consultas ({'; '.join(errors)})", level="warning")
+    if not queries:
+        planner_error = "; ".join(errors) or None
+        queries, _ = plan_queries(question, topic)
     ctx.log(f"Consultas bibliográficas: {queries}", data={"queries": queries})
     sources = sources_for(topic, s.connectors_enabled)
     reports, cands = [], []

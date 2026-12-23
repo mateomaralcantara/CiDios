@@ -47,6 +47,15 @@ class Settings(BaseSettings):
     gemini_input_usd_per_mtok: float = 0.30
     gemini_output_usd_per_mtok: float = 2.50
     gemini_thinking_budget: int | None = None   # p. ej. 0 para desactivar el «razonamiento» en modelos flash
+    # --- Ollama: modelo local para las investigaciones rápidas (la profunda usa Gemini) ---
+    ollama_model: str = ""                      # vacío = desactivado; «auto» = el mejor instalado; o un nombre (qwen3:8b)
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_num_ctx: int = 8192                  # contexto: más grande = más memoria
+    ollama_max_output_tokens: int = 2500
+    ollama_timeout_s: float = 420.0             # por llamada; en un PC sin tarjeta gráfica puede tardar minutos
+    ollama_max_chunks: int = 6
+    ollama_max_claims: int = 4
+    ollama_fallback_gemini: bool = True         # si el modelo local no puede, la rápida usa Gemini (con coste)
     # Embeddings: «local» (léxico, gratuito, sin red) o «gemini» (semántico real). Tras cambiarlo: python -m cdd.reembed
     embeddings_provider: Literal["local", "gemini"] = "local"
     gemini_embedding_model: str = "gemini-embedding-001"
@@ -96,7 +105,7 @@ class Settings(BaseSettings):
             self.supabase_jwks_url = self.supabase_url.rstrip("/") + "/auth/v1/.well-known/jwks.json"
         return self
 
-    @field_validator("gemini_api_key", "openalex_api_key", "anthropic_api_key", "supabase_jwt_secret", "gemini_model",
+    @field_validator("gemini_api_key", "openalex_api_key", "anthropic_api_key", "supabase_jwt_secret", "gemini_model", "ollama_model",
                      "database_url", "supabase_url", "supabase_jwks_url", mode="before")
     @classmethod
     def _clean_secret(cls, value: object) -> object:

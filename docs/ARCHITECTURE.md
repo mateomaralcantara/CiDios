@@ -77,6 +77,10 @@ intentos, criterio de terminación, checkpoint (sha256 de la salida) y eventos e
 `CDD_ENV` = `development` | `test` | `staging` | `production`. Los tokens de desarrollo solo se aceptan en
 `development`/`test` con `CDD_DEV_AUTH=true`.
 
+## Respuesta directa y modelo local
+
+Ver [`OLLAMA.md`](OLLAMA.md): qué modelo atiende cada modo y cómo se comprueba el dato exacto que encabeza cada resultado.
+
 ## Investigación profunda
 
 `preferences.search_mode = "deep"` (en la web: **Investigar → Profunda**). El modo rápido sigue siendo el predeterminado.

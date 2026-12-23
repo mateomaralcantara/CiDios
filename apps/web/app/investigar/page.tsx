@@ -54,8 +54,8 @@ export default function Investigar() {
         </div>
         <fieldset className="grid gap-3 text-sm sm:grid-cols-2">
           <legend className="mb-2 font-semibold">Profundidad (elige una)</legend>
-          {([["quick", "Rápida", "Unas pocas obras clave. Para una primera respuesta."],
-            ["deep", "Profunda", "Divide la pregunta, busca en todo el catálogo, lee cientos de obras y compone una cronología extensa. Tarda varios minutos."]] as const).map(([v, t, desc]) => (
+          {([["quick", "Rápida", "El dato exacto y unas pocas obras clave. En tu PC usa Ollama, sin coste."],
+            ["deep", "Profunda", "Usa Gemini. Divide la pregunta, busca en todo el catálogo, lee cientos de obras y compone una cronología extensa. Tarda varios minutos."]] as const).map(([v, t, desc]) => (
             <label key={v} className={`card cursor-pointer p-3 ${mode === v ? "ring-2 ring-amber-500" : ""}`}>
               <input type="radio" name="mode" value={v} required checked={mode === v} onChange={() => setMode(v)} data-testid={`mode-${v}`} className="mr-2" />
               <strong>{t}</strong><span className="muted mt-1 block text-xs">{desc}</span>

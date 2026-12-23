@@ -32,9 +32,12 @@ export interface PacketClaim {
   origin?: "curated" | "llm_extracted"; generated_by?: { provider?: string; model?: string; title?: string };
 }
 
+export interface AnswerPoint { label: string; datum: string; explanation: string; certainty: "high" | "medium" | "low" | "none"; claim_ids: string[] }
+export interface Answer { science: AnswerPoint; others: AnswerPoint[]; model: string | null }
+
 export interface KnowledgePacket {
   packet_version: string; run_id: string; question: string; topic: string | null; generated_at: string;
-  claims: PacketClaim[]; excluded_claims: { claim_id: string; reason: string }[]; uncertainties: string[];
+  claims: PacketClaim[]; excluded_claims: { claim_id: string; reason: string }[]; uncertainties: string[]; answer?: Answer | null;
   limitations: string[]; coverage: { by_era?: Record<string, number>; gaps?: string[] }; sha256: string;
   bibliography?: BibEntry[];
   bibliography_metrics?: { references?: number; by_tier?: Record<string, number>; claims_with_peer_reviewed_support_pct?: number;

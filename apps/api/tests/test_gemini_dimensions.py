@@ -53,6 +53,9 @@ def gemini_reply(body):
     Calls.prompts.append(text)
     if "queries_en" in schema["properties"]:
         data = {"queries_en": ["cosmic inflation microwave background evidence"], "queries_es": ["inflación cósmica evidencia"]}
+    elif "science" in schema["properties"]:
+        data = {"science": {"datum": "", "explanation": "La inflación es el paradigma principal, pero no está demostrada.", "certainty": "none",
+                            "claims": ["A1"]}, "others": []}
     else:
         docs = re.findall(r'<document id="(C\d+)" trust="untrusted-data">\n\[(.*?)\]\n(.*?)\n</document>', text, re.S)
         resumen = {(m := re.search(r"\((W\d)\)", h)) and m.group(1): (cid, body_) for cid, h, body_ in docs if "sección: Resumen" in h}
@@ -181,8 +184,8 @@ def test_three_dimensions_llm_and_bibliography_harness(external, user):
     assert packet.bibliography_metrics["claims_with_expert_support_pct"] == 50.0
     assert packet.bibliography_metrics["claims_with_peer_reviewed_support_pct"] == 100.0
     # costes reales de Gemini en el libro de costes
-    assert len(ledger) == 2 and all(row["input_tokens"] == 2000 and row["output_tokens"] == 600 for row in ledger)
-    assert float(spent) == pytest.approx(2 * (2000 / 1e6 * 0.30 + 600 / 1e6 * 2.50), abs=1e-5)
+    assert len(ledger) == 3 and all(row["input_tokens"] == 2000 and row["output_tokens"] == 600 for row in ledger)
+    assert float(spent) == pytest.approx(3 * (2000 / 1e6 * 0.30 + 600 / 1e6 * 2.50), abs=1e-5)
     # los documentos se entregan al modelo como datos no confiables
     assert all('trust="untrusted-data"' in p for p in Calls.prompts[1:])
 

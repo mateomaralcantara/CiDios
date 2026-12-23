@@ -179,6 +179,22 @@ def check_gemini(r: Report) -> None:
         r.warn("Búsqueda semántica con el modelo local (léxico). Para usar Gemini: CDD_EMBEDDINGS_PROVIDER=gemini y python -m cdd.reembed")
 
 
+def check_ollama(r: Report) -> None:
+    from .providers import ollama
+    s = get_settings()
+    r.section("Ollama (modelo local para las investigaciones rápidas)")
+    if not s.ollama_model:
+        r.warn("Desactivado. Para usarlo: CDD_OLLAMA_MODEL=auto")
+        return
+    try:
+        res = ollama.OllamaClient().generate_json(
+            "Responde solo con el JSON pedido.", 'Devuelve {"estado": "ok"}.',
+            {"type": "OBJECT", "properties": {"estado": {"type": "STRING"}}, "required": ["estado"]}, max_output_tokens=200)
+        r.ok(f"Modelo {res.model} responde en {res.latency_s:.0f} s")
+    except ollama.OllamaError as e:
+        r.fail(str(e)[:220], "Abre Ollama y descarga un modelo: ollama pull qwen3:8b")
+
+
 def check_openalex(r: Report, client: httpx.Client) -> None:
     s = get_settings()
     r.section("6. OpenAlex (CDD_OPENALEX_API_KEY · dimensión 2: expertos)")
@@ -240,6 +256,7 @@ def main() -> int:
         ref = check_supabase_auth(r, client)
         web = check_web(r, client, ref)
         check_gemini(r)
+        check_ollama(r)
         check_openalex(r, client)
         if s.connectors_enabled:
             check_open_sources(r, client)

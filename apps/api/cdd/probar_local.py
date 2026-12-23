@@ -39,6 +39,25 @@ def isolate(database_url: str) -> None:
     os.environ.update({"CDD_DATABASE_URL": database_url, "CDD_ENV": "development", "CDD_DEV_AUTH": "true",
                        "CDD_RUN_WORKER_IN_API": "true", "CDD_CORS_ORIGINS": WEB_URL, "CDD_SUPABASE_URL": "",
                        "CDD_SUPABASE_JWKS_URL": "", "CDD_SUPABASE_JWT_SECRET": "", "CDD_CLIENT_IP_HEADER": ""})
+    from .config import Settings
+    if not Settings().ollama_model:      # en el PC, Ollama se usa si está instalado; CDD_OLLAMA_MODEL en .env elige el modelo
+        os.environ["CDD_OLLAMA_MODEL"] = "auto"
+
+
+def quick_engine() -> str:
+    """Qué modelo atenderá las investigaciones rápidas, comprobándolo de verdad."""
+    from .config import get_settings
+    from .providers import ollama
+    s = get_settings()
+    backup = "Gemini" if s.gemini_api_key and s.ollama_fallback_gemini else "ningún modelo"
+    try:
+        name = ollama.model_name()
+        names = [m.get("name", "") for m in ollama.installed()]
+    except ollama.OllamaError as e:
+        return f"{backup}. {e}"
+    if name not in names and f"{name}:latest" not in names:
+        return f"{backup}. El modelo «{name}» no está descargado: ollama pull {name}"
+    return f"Ollama, {name} (en tu PC, sin coste)"
 
 
 def prepare_database(server_uri: str, restart: bool) -> None:
@@ -115,8 +134,9 @@ def main(argv: list[str]) -> None:
     get_settings.cache_clear()
     prepare_database(server.get_uri(), "--reiniciar" in argv)
     s = get_settings()
-    print(f"Gemini: {'configurado, ' + s.gemini_model if s.gemini_api_key else 'SIN CLAVE: no se extraerán hechos nuevos'}")
-    print("Esta prueba usa una base local. Solo el gasto de Gemini es real (tope: 1 USD por investigación).")
+    print(f"Investigación rápida:   {quick_engine()}")
+    print(f"Investigación profunda: {'Gemini, ' + s.gemini_model if s.gemini_api_key else 'SIN CLAVE de Gemini: no se extraerán hechos nuevos'}")
+    print("Esta prueba usa una base local. Solo el gasto de Gemini cuesta dinero (tope: 1 USD por investigación).")
     log_path = DATA / "web.log"
     web = start_web(log_path)
     threading.Thread(target=announce, args=("--sin-navegador" not in argv, log_path), daemon=True).start()

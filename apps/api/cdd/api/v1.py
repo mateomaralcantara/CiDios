@@ -565,6 +565,8 @@ def providers(p: Principal = Depends(require_owner)) -> dict[str, Any]:
     return {
         "models": [
             {"provider": "local", "model": "deterministic", "configured": True, "used_by": "agentes operativos actuales"},
+            {"provider": "ollama", "model": s.ollama_model or "desactivado", "configured": bool(s.ollama_model),
+             "used_by": "investigaciones rápidas, en este ordenador y sin coste" if s.ollama_model else "desactivado (CDD_OLLAMA_MODEL)"},
             {"provider": "gemini", "model": s.gemini_model, "configured": bool(s.gemini_api_key),
              "key_hint": mask_secret(s.gemini_api_key),
              "used_by": "planificación de consultas (#8) y especialistas del área (#15–#22)" if s.gemini_api_key

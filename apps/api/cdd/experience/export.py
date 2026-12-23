@@ -24,6 +24,13 @@ def to_markdown(packet: dict[str, Any], spec: dict[str, Any]) -> str:
     order = [e["claim_id"] for e in spec.get("events", [])] or [c["id"] for c in packet["claims"]]
     order += [c["id"] for c in packet["claims"] if c["id"] not in order]
     refs: dict[str, str] = {}
+    if answer := packet.get("answer"):
+        out += ["## Qué dice la ciencia", ""]
+        if answer["science"]["datum"]:
+            out += [f"**{answer['science']['datum']}**", ""]
+        out += [answer["science"]["explanation"], ""]
+        for o in answer["others"]:
+            out += [f"**{o['label']}:** {' — '.join(x for x in (o['datum'], o['explanation']) if x)}", ""]
     out.append("## Afirmaciones")
     for cid in order:
         c = claims[cid]

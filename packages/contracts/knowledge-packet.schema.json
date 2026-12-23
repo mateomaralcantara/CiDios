@@ -1,5 +1,80 @@
 {
   "$defs": {
+    "Answer": {
+      "additionalProperties": false,
+      "description": "Respuesta directa a la pregunta. Cada punto se apoya en afirmaciones del paquete.",
+      "properties": {
+        "science": {
+          "$ref": "#/$defs/AnswerPoint"
+        },
+        "others": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AnswerPoint"
+          },
+          "title": "Others",
+          "type": "array"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        }
+      },
+      "required": [
+        "science"
+      ],
+      "title": "Answer",
+      "type": "object"
+    },
+    "AnswerPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "datum": {
+          "default": "",
+          "title": "Datum",
+          "type": "string"
+        },
+        "explanation": {
+          "default": "",
+          "title": "Explanation",
+          "type": "string"
+        },
+        "certainty": {
+          "default": "none",
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "none"
+          ],
+          "title": "Certainty",
+          "type": "string"
+        },
+        "claim_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Claim Ids",
+          "type": "array"
+        }
+      },
+      "title": "AnswerPoint",
+      "type": "object"
+    },
     "BibEntry": {
       "additionalProperties": false,
       "properties": {
@@ -701,7 +776,7 @@
   "additionalProperties": false,
   "properties": {
     "packet_version": {
-      "default": "1.1.0",
+      "default": "1.2.0",
       "title": "Packet Version",
       "type": "string"
     },
@@ -727,6 +802,17 @@
     "generated_at": {
       "title": "Generated At",
       "type": "string"
+    },
+    "answer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Answer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "claims": {
       "items": {
@@ -801,6 +887,6 @@
   ],
   "title": "KnowledgePacket",
   "type": "object",
-  "$id": "https://cienciaydios.org/contracts/knowledge-packet/1.1.0",
-  "x-version": "1.1.0"
+  "$id": "https://cienciaydios.org/contracts/knowledge-packet/1.2.0",
+  "x-version": "1.2.0"
 }

@@ -31,6 +31,9 @@ def validate(packet_raw: dict, spec_raw: dict) -> list[dict[str, Any]]:
     check("references_only_packet_claims", not unknown, f"desconocidas: {unknown}" if unknown else "")
     altered = [e.claim_id for e in spec.events if e.claim_id in ids and e.narration != ids[e.claim_id].statement]
     check("statements_unaltered", not altered, f"alteradas: {altered}" if altered else "")
+    if packet.answer:
+        points = [packet.answer.science, *packet.answer.others]
+        check("answer_backed_by_claims", all(set(p.claim_ids) <= set(ids) and (p.claim_ids or not p.datum) for p in points))
     entry_keys = {b.key for b in packet.bibliography}
     unbound = [e.id for c in packet.claims for e in c.evidence if packet.bibliography and e.citation_key not in entry_keys]
     check("citations_bound_to_bibliography", not unbound, f"evidencias sin referencia: {len(unbound)}" if unbound else "")

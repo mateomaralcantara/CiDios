@@ -143,6 +143,8 @@ def handler(req: httpx.Request) -> httpx.Response:
     if "subquestions" in body["generationConfig"]["responseSchema"]["properties"]:
         data = {"subquestions": [{"question": f"Subpregunta {i}", "queries_en": [f"universe origin cosmology {w}"], "queries_es": []}
                                  for i, w in enumerate(["history", "origin", "cosmology"])]}
+    elif "science" in body["generationConfig"]["responseSchema"]["properties"]:
+        data = {"science": {"datum": "", "explanation": "Hay varias explicaciones.", "certainty": "none", "claims": ["A1"]}, "others": []}
     else:
         State.readings += 1
         part = int(re.search(r"parte (\d+) de", body["systemInstruction"]["parts"][0]["text"]).group(1))

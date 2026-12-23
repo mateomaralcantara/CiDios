@@ -12,6 +12,7 @@ from typing import Any
 from ...db import service_tx
 from ...evidence.service import get_claims, stance_balance, verify_evidence_link
 from ...experience.contracts import (
+    Answer,
     BibEntry,
     BibRef,
     DateInfo,
@@ -26,6 +27,7 @@ from ...experience.contracts import (
 from ...experience.eras import UNIVERSAL
 from ...library.embeddings import _norm
 from ..context import AgentContext, NoEvidence
+from .answer import without_model
 
 ERA_BOUNDS = [(-10_000, 0, "Antigüedad (a. e. c.)"), (1, 399, "Siglos I–IV"), (400, 1399, "Antigüedad tardía y Edad Media"),
               (1400, 1799, "Imprenta, Renacimiento y Reforma"), (1800, 3000, "Época contemporánea")]
@@ -72,6 +74,16 @@ def _all_claim_ids(ctx: AgentContext) -> list[str]:
         if key.startswith(("acquire_", "extract")):
             ids += [c for c in out.get("claim_ids", []) if c not in ids]
     return ids
+
+
+def _answer(ctx: AgentContext, question: str, claims: list[dict[str, Any]], kept: set[str]) -> Answer:
+    """La respuesta solo puede apoyarse en afirmaciones que siguen en el paquete (sin las de obras retractadas)."""
+    raw = (ctx.deps.get("answer") or {}).get("answer")
+    answer = Answer.model_validate(raw) if raw else None
+    points = [answer.science, *answer.others] if answer else []
+    if answer is None or any(set(p.claim_ids) - kept for p in points):
+        return without_model(question, [c for c in claims if c["id"] in kept])
+    return answer
 
 
 def _why_nothing(deps: dict[str, Any], area: str | None, topic: str | None) -> tuple[str, dict[str, Any]]:
@@ -284,6 +296,7 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
         bibliography=entries, bibliography_metrics=bib["metrics"], dimensions=dims,
         uncertainties=ctx.deps["cross_examine"]["uncertainties"],
         limitations=limitations,
-        coverage={"by_era": ctx.deps["analyze"]["coverage_by_era"], "gaps": ctx.deps["analyze"]["gaps"]})
+        coverage={"by_era": ctx.deps["analyze"]["coverage_by_era"], "gaps": ctx.deps["analyze"]["gaps"]},
+        answer=_answer(ctx, run["prompt"], claims, {c.id for c in pclaims}))
     packet.sha256 = packet_hash(packet)
     return {"knowledge_packet": packet.model_dump()}

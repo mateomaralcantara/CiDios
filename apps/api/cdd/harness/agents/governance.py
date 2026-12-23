@@ -8,7 +8,7 @@ from typing import Any
 
 from ...config import get_settings
 from ...db import service_tx
-from ...providers import gemini
+from ...providers import llm
 from .. import budget
 from ..context import AgentContext
 from ..registry import AREA_SPECIALIST, DEFAULT_SPECIALIST
@@ -132,7 +132,8 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
             acq_keys.append("acquire_experts")
     analysis_deps = list(acq_keys)
     specialist = AREA_SPECIALIST.get(intent["topic"] or "", DEFAULT_SPECIALIST)
-    if gemini.configured() and specialist in operational and deep:
+    has_llm = llm.configured(deep) and specialist in operational
+    if has_llm and deep:
         # Una tarea por lote: se leen en paralelo y un reinicio no obliga a repetir (ni a pagar) los ya leídos
         for i in range(1, s.deep_batches + 1):
             key = f"extract_{i:02d}"
@@ -140,7 +141,7 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
                           "input": {"question": prompt, "topic": intent["topic"], "batch": i, "batches": s.deep_batches, "optional": True},
                           "completion_criteria": f"Lectura {i}: hechos con citas literales y fechas comprobadas en el texto"})
             analysis_deps.append(key)
-    elif gemini.configured() and specialist in operational:
+    elif has_llm:
         tasks.append({"key": "extract", "agent": specialist, "phase": "ANALYZING", "depends_on": list(acq_keys),
                       "input": {"question": prompt, "topic": intent["topic"]},
                       "completion_criteria": "Afirmaciones propuestas con citas literales verificadas"})
@@ -158,8 +159,12 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
         {"key": "bibliography", "agent": "provenance_auditor", "phase": "VERIFYING", "depends_on": ["verify"],
          "input": {"max_resolve": 100} if deep else {},
          "completion_criteria": "Cada evidencia con referencia numerada, DOI resueltos y obras retractadas excluidas"},
+        *([{"key": "answer", "agent": specialist, "phase": "VERIFYING", "depends_on": ["verify", "bibliography"],
+            "input": {"mode": "answer", "question": prompt, "deep": deep, "optional": True},
+            "completion_criteria": "Dato exacto según la ciencia, con cada cifra comprobada en las afirmaciones, o su ausencia declarada"}]
+          if has_llm else []),
         {"key": "package", "agent": "citation_verifier", "phase": "PACKAGING",
-         "depends_on": ["verify", "cross_examine", "analyze", "bibliography"] + extra_package_deps,
+         "depends_on": ["verify", "cross_examine", "analyze", "bibliography"] + extra_package_deps + (["answer"] if has_llm else []),
          "input": {"mode": "package"}, "completion_criteria": "KnowledgePacket con hash de integridad"},
     ]
     renderer = "timeline_director" if intent["modality"] in ("timeline", "gamified_timeline") else "pedagogical_architect"
@@ -208,5 +213,4 @@ def budget_custodian(ctx: AgentContext) -> dict[str, Any]:
 
 def model_router(ctx: AgentContext) -> dict[str, Any]:
     ctx.tool("providers.list")
-    s = get_settings()
-    return {"provider": "gemini" if gemini.configured() else "none", "model": s.gemini_model if gemini.configured() else None}
+    return llm.label(deep=(ctx.task_input.get("preferences") or {}).get("search_mode") == "deep")

@@ -24,6 +24,10 @@ powershell -ExecutionPolicy Bypass -File .\probar-local.ps1
 Arranca una base local propia (sin Docker), la API y la web en una sola ventana, con las claves de `apps/api/.env`.
 Ctrl+C lo cierra todo; `-Reiniciar` empieza de cero. Solo el gasto de Gemini es real.
 
+Si tienes [Ollama](https://ollama.com) abierto con un modelo descargado (`ollama pull qwen3:8b`), las investigaciones **rápidas** lo
+usan solas, sin coste; las **profundas** usan Gemini. Al arrancar se indica qué modelo atiende cada modo. Para elegir otro modelo,
+pon `CDD_OLLAMA_MODEL=nombre` en `apps/api/.env`. Detalles en [`docs/OLLAMA.md`](docs/OLLAMA.md).
+
 ## Estado (fase 1, MVP)
 
 - ✅ **Prueba final obligatoria superada en un navegador real**: 16/16 comprobaciones (`apps/web/e2e/final-test.mjs`).

@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PACKET_VERSION = "1.1.0"
+PACKET_VERSION = "1.2.0"
 SPEC_VERSION = "1.0.0"
 
 
@@ -123,12 +123,28 @@ class BibEntry(_M):
     chicago: str
 
 
+class AnswerPoint(_M):
+    label: str = ""                      # de quién es la respuesta (vacío en la científica)
+    datum: str = ""                      # el dato exacto; vacío si las fuentes no lo dan
+    explanation: str = ""
+    certainty: Literal["high", "medium", "low", "none"] = "none"
+    claim_ids: list[str] = []
+
+
+class Answer(_M):
+    """Respuesta directa a la pregunta. Cada punto se apoya en afirmaciones del paquete."""
+    science: AnswerPoint
+    others: list[AnswerPoint] = []
+    model: str | None = None             # None = elegida sin modelo de lenguaje
+
+
 class KnowledgePacket(_M):
     packet_version: str = PACKET_VERSION
     run_id: str
     question: str
     topic: str | None
     generated_at: str
+    answer: Answer | None = None
     claims: list[PacketClaim]
     excluded_claims: list[dict] = []
     uncertainties: list[str] = []
@@ -145,7 +161,10 @@ def canonical_sha256(obj: object) -> str:
 
 
 def packet_hash(packet: KnowledgePacket) -> str:
-    return canonical_sha256(packet.model_dump(exclude={"sha256"}))
+    data = packet.model_dump(exclude={"sha256"})
+    if data["answer"] is None:           # los paquetes anteriores a la versión 1.2 conservan su hash
+        del data["answer"]
+    return canonical_sha256(data)
 
 
 # ---------------------------------------------------------------- ExperienceSpec
