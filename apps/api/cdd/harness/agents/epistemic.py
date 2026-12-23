@@ -283,6 +283,8 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
     if readings:
         failed = sum(bool(x.get("llm_error")) for x in readings)
         dims["llm"] = {"model": next((x["model"] for x in readings if x.get("model")), None),
+                       "provider": next((x["provider"] for x in readings if x.get("provider")), None),
+                       "error": next((x["llm_error"][:300] for x in readings if x.get("llm_error")), None),
                        "proposed": sum(x.get("proposed", 0) for x in readings), "accepted": sum(x.get("accepted", 0) for x in readings),
                        "unanswered": " ".join(x["unanswered"] for x in readings if x.get("unanswered"))[:2000],
                        "readings": sum(bool(x.get("chunks_sent")) for x in readings), "readings_failed": failed,

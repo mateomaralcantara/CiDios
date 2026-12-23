@@ -16,8 +16,9 @@ from ..registry import AREA_SPECIALIST, DEFAULT_SPECIALIST
 SUPPORTED_MODALITIES = {"article", "comparison_matrix", "timeline", "gamified_timeline"}
 
 _TOPIC_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
-    ("biblia-manuscritos-critica-textual", ("biblia", "biblico", "manuscrit", "critica textual", "textos biblicos",
-                                            "codice", "papiro", "septuaginta", "qumran", "mar muerto", "masoret", "vulgata")),
+    ("biblia-manuscritos-critica-textual", ("manuscrit", "critica textual", "textos biblicos", "transmision", "transmitier",
+                                            "copista", "historia de la biblia", "codice", "papiro", "septuaginta", "qumran",
+                                            "mar muerto", "masoret", "vulgata")),
     ("cosmologia-astrofisica", ("cosmolog", "big bang", "universo", "galaxia", "astrofis")),
     ("evolucion-origen-vida", ("evolucion", "darwin", "origen de la vida", "abiogenesis")),
     ("neurociencia-conciencia", ("neurocien", "conciencia", "cerebro")),
@@ -25,12 +26,13 @@ _TOPIC_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
     ("mal-sufrimiento-libertad-causalidad", ("problema del mal", "sufrimiento", "libre albedrio")),
     ("religiones-del-mundo", ("religiones", "islam", "budis", "hindu")),
     ("ia-mente-conciencia", ("inteligencia artificial", " ia ", "mente artificial")),
-    ("teologia-comparada", (" adan ", "genesis", "pecado original", "jesus", "cristo", "trinidad", "teolog", "diluvio", " dios ")),
+    ("teologia-comparada", (" adan ", "genesis", "pecado original", "jesus", "cristo", "trinidad", "teolog", "diluvio", " dios ",
+                            "biblia", "biblic", " eden ", "mesias", "mesianic", "profec", "profeta", "promesa", "evangelio")),
 ]
 
 _MODALITY_KEYWORDS = [
     ("gamified_timeline", ("gamificad", "juego", "misiones", "mision")),
-    ("timeline", ("linea de tiempo", "linea temporal", "cronologia", "timeline")),
+    ("timeline", ("linea de tiempo", "linea temporal", "cronologia", "cronologic", "timeline")),
     ("comparison_matrix", ("compara", "matriz", "perspectivas")),
     ("research_report", ("informe academico", "informe de investigacion")),
     ("atlas", ("atlas",)), ("podcast", ("podcast",)), ("mini_documentary", ("documental",)),
@@ -62,6 +64,33 @@ _BIBLE_ERAS: list[tuple[str, list[str]]] = [
 ]
 
 
+# El recorrido por épocas solo sirve si se pregunta por la historia de los manuscritos en conjunto, no por uno ni por otro asunto bíblico
+_BROAD_HISTORY = re.compile(r"transmi(sion|tier)|historia de la biblia|(historia|linea de tiempo|linea temporal|cronolog\w*)\b.*"
+                            r"\b(manuscritos|codices|papiros|textos biblicos)\b")
+
+
+def _topic(folded: str) -> str | None:
+    """El área con más términos en la pregunta (a igualdad, la primera). Una sola palabra suelta no puede decidir una pregunta larga."""
+    hits = {slug: sum(k in folded for k in kws) for slug, kws in _TOPIC_KEYWORDS}
+    best = max(hits, key=lambda slug: hits[slug])
+    return best if hits[best] else None
+
+
+_GENERIC = {"manuscrito", "manuscritos", "codice", "papiro", "papiros", "datacion", "siglo", "texto", "textual", "original", "nuevo", "testamento",
+            "completo", "biblia", "edicion", "critica", "griego", "griega", "hebreo", "traduccion", "descubrimiento", "comunidad", "debate"}
+
+
+def _matching_queries(prompt: str) -> list[str]:
+    """De las búsquedas sobre manuscritos, solo las que nombran algo que aparece en la pregunta («Alepo», «Qumrán»…)."""
+    asked = set(_fold(prompt).split()) - _GENERIC
+    return [q for _, qs in _BIBLE_ERAS for q in qs
+            if any(len(w) >= 4 or re.fullmatch(r"p\d+", w) for w in asked & set(_fold(q).split()))]
+
+
+def spans_bible_history(prompt: str, topic: str | None) -> bool:
+    return topic == "biblia-manuscritos-critica-textual" and bool(_BROAD_HISTORY.search(_fold(prompt)))
+
+
 def _fold(text: str) -> str:
     t = unicodedata.normalize("NFKD", text.lower())
     t = "".join(c for c in t if not unicodedata.combining(c))
@@ -71,7 +100,7 @@ def _fold(text: str) -> str:
 def interpret(prompt: str, preferences: dict[str, Any] | None = None) -> dict[str, Any]:
     prefs = preferences or {}
     f = _fold(prompt)
-    topic = next((slug for slug, kws in _TOPIC_KEYWORDS if any(k in f for k in kws)), None)
+    topic = _topic(f)
     requested = prefs.get("modality") or next((m for m, kws in _MODALITY_KEYWORDS if any(k in f for k in kws)), "article")
     modality, notes = requested, []
     if requested not in SUPPORTED_MODALITIES:
@@ -106,10 +135,10 @@ def intent_interpreter(ctx: AgentContext) -> dict[str, Any]:
 
 
 def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> dict[str, Any]:
-    if intent["topic"] == "biblia-manuscritos-critica-textual":
+    if spans_bible_history(prompt, intent["topic"]):
         groups = [(name, qs) for name, qs in _BIBLE_ERAS]
     else:
-        groups = [("general", [prompt])]
+        groups = [("general", _matching_queries(prompt) if intent["topic"] == "biblia-manuscritos-critica-textual" else [])]
     tasks: list[dict[str, Any]] = []
     acq_keys = []
     for name, qs in groups:

@@ -47,7 +47,7 @@ export interface KnowledgePacket {
     published?: { documents: number; sources: string[]; queries: string[]; candidates_seen: number;
       mode?: string; catalog_matches?: number | null; full_texts?: number; subquestions?: string[] };
     experts?: { experts: { name: string; h_index: number; institution?: string }[]; documents: number; note?: string | null };
-    llm?: { model: string; proposed: number; accepted: number; unanswered: string; readings?: number; readings_failed?: number;
+    llm?: { model: string | null; provider?: string | null; error?: string | null; proposed: number; accepted: number; unanswered: string; readings?: number; readings_failed?: number;
       fragments_read?: number; dates_removed?: number };
   };
 }

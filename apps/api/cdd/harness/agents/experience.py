@@ -26,6 +26,7 @@ from ...experience.contracts import (
 )
 from ...experience.eras import era_of, eras_for
 from ..context import AgentContext
+from .governance import spans_bible_history
 
 ILLUSTRATION_ALT = {
     "scroll": "Esquema de un rollo", "codex": "Esquema de un códice encuadernado", "papyrus": "Esquema de un fragmento de papiro",
@@ -144,7 +145,7 @@ def compile_timeline(packet: KnowledgePacket, gamified: bool, title: str) -> Exp
 def timeline_director(ctx: AgentContext) -> dict[str, Any]:
     ctx.tool("experience.compile")
     packet = KnowledgePacket.model_validate(ctx.deps["package"]["knowledge_packet"])
-    title = "La transmisión de los textos bíblicos" if packet.topic == "biblia-manuscritos-critica-textual" else packet.question[:80]
+    title = "La transmisión de los textos bíblicos" if spans_bible_history(packet.question, packet.topic) else packet.question[:80]
     spec = compile_timeline(packet, ctx.task_input.get("gamified", False), title)
     ctx.log(f"Línea de tiempo: {len(spec.events)} eventos en {len(spec.stages)} etapas; "
             f"{sum(len(s.mission.questions) for s in spec.stages if s.mission)} preguntas")

@@ -278,7 +278,7 @@ def area_specialist(ctx: AgentContext) -> dict[str, Any]:
         ctx.log(f"{ROLES.get(ctx.agent_code, 'investigador')}: {proposed} afirmaciones propuestas por {res.model}; "
                 f"{len(accepted)} aceptadas tras verificar las citas",
                 data={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "usd": round(res.usd, 6)})
-        best = _result(accepted, proposed, dropped, _unanswered(res), spent, chunks_sent=len(chosen), model=res.model, undated=undated)
+        best = _result(accepted, proposed, dropped, _unanswered(res), spent, chunks_sent=len(chosen), model=res.model, provider=res.provider, undated=undated)
         if accepted:
             break
     if best is None:

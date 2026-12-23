@@ -111,6 +111,10 @@ def _insert_tasks(conn, run_id: str, tasks: list[dict[str, Any]], extra_input: d
              t["completion_criteria"]))
 
 
+# Cámbialo cuando cambie la forma de investigar: así no se reutilizan resultados de un plan anterior
+PLAN_VERSION = "2"
+
+
 def create_investigation(p: Principal, prompt: str, preferences: dict[str, Any] | None = None,
                          budget_usd: float | None = None, force_new: bool = False) -> dict[str, Any]:
     if not p.is_authenticated:
@@ -119,7 +123,7 @@ def create_investigation(p: Principal, prompt: str, preferences: dict[str, Any] 
     if not 10 <= len(prompt) <= 4000:
         raise PolicyError("La consulta debe tener entre 10 y 4000 caracteres")
     prefs = preferences or {}
-    digest = _sha(prompt.lower() + json.dumps(prefs, sort_keys=True))
+    digest = _sha(f"{PLAN_VERSION}|{prompt.lower()}{json.dumps(prefs, sort_keys=True)}")
     with user_tx(p.claims) as conn:
         if not force_new:
             prev = conn.execute(

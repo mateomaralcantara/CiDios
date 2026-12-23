@@ -281,3 +281,40 @@ def test_out_of_corpus_question_reports_no_evidence(user, prompt, area):
 def test_final_run_still_retrieves_all_relevant_claims(final_run):
     packet = KnowledgePacket.model_validate(final_run["experience"]["knowledge_packet"])
     assert len(packet.claims) == 29
+
+
+JESUS = ("Ciencia y Dios, presenta en orden cronológico qué se dijo sobre Jesucristo desde el huerto del Edén hasta antes de su nacimiento. "
+         "Incluye las promesas, profecías, figuras simbólicas y textos bíblicos, con sus manuscritos y su contexto histórico.")
+
+
+@pytest.mark.parametrize("prompt, topic, eras", [
+    (JESUS, "teologia-comparada", False),                                    # devolvía la historia de los manuscritos
+    ("¿Qué dice la Biblia sobre el divorcio?", "teologia-comparada", False),
+    ("Historia de los personajes bíblicos", "teologia-comparada", False),
+    ("Investiga el Códice de Alepo", "biblia-manuscritos-critica-textual", False),
+    ("¿Cómo se transmitieron los textos bíblicos desde sus testimonios más antiguos?", "biblia-manuscritos-critica-textual", True),
+    ("Historia de la Biblia", "biblia-manuscritos-critica-textual", True),
+    ("¿Qué dice la Biblia sobre el origen del universo?", "cosmologia-astrofisica", False),
+])
+def test_the_plan_answers_what_was_asked(prompt, topic, eras):
+    i = governance.interpret(prompt)
+    assert i["topic"] == topic and governance.spans_bible_history(prompt, i["topic"]) is eras
+
+
+def test_a_specific_manuscript_only_adds_its_own_searches():
+    q = governance._matching_queries("¿Qué se sabe hoy del Códice de Alepo y dónde está?")
+    assert q == ["Códice de Alepo"]
+    assert governance._matching_queries("¿Qué manuscrito hebreo es el más completo?") == []
+
+
+def test_chronological_order_means_a_timeline():
+    assert governance.interpret(JESUS)["modality"] == "timeline"
+
+
+def test_results_of_a_previous_plan_are_not_reused(user, monkeypatch):
+    prompt = "Investiga el Códice de Alepo (versión del plan)"
+    first = engine.create_investigation(user, prompt, force_new=True)
+    assert engine.process_run(first["run_id"]) == "READY"
+    assert engine.create_investigation(user, prompt)["reused"] is True
+    monkeypatch.setattr(engine, "PLAN_VERSION", "otra")
+    assert engine.create_investigation(user, prompt)["reused"] is False

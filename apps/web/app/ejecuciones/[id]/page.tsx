@@ -39,6 +39,22 @@ const HUMAN_STATE: Record<string, string> = {
 const TECHNICAL = /usd|coste|presupuesto|token|modelo|model|gemini|checkpoint|sha256|llm|reserva|intento/i;
 
 // Embudo de una investigación profunda: del catálogo a los hechos comprobados
+const SOURCE_NAME: Record<string, string> = { openalex: "OpenAlex", crossref: "Crossref", europepmc: "Europe PMC", arxiv: "arXiv" };
+
+/** De dónde sale el resultado: qué modelo leyó, qué buscadores se consultaron y cuánto es nuevo. */
+function Origin({ packet }: { packet: KnowledgePacket }) {
+  const l = packet.dimensions?.llm, p = packet.dimensions?.published;
+  const fresh = packet.claims.filter((c) => c.origin === "llm_extracted").length, base = packet.claims.length - fresh;
+  const model = l?.model ?? packet.answer?.model;
+  const local = l?.provider ? l.provider === "ollama" : !!model && !model.startsWith("gemini");
+  return (
+    <ul className="card prose-left mx-auto mt-6 max-w-4xl space-y-1 p-4 text-left text-sm" data-testid="origin">
+      <li><strong>Modelo de IA que leyó las obras:</strong> {model ? `${model} (${local ? "Ollama, en tu PC" : "Google Gemini"})` : "ninguno"}{!l?.model && l?.error ? ` · ${l.error}` : ""}</li>
+      <li><strong>Dónde se buscó:</strong> {p?.sources.length ? `${p.sources.map((x) => SOURCE_NAME[x] ?? x).join(", ")} · ${p.documents} obras incorporadas` : "solo en tu biblioteca"}</li>
+      <li><strong>De dónde salen los {packet.claims.length} hechos:</strong> {fresh} encontrados para esta pregunta{base > 0 && ` · ${base} de la colección inicial del programa`}</li>
+    </ul>);
+}
+
 function Reach({ packet }: { packet: KnowledgePacket }) {
   const p = packet.dimensions?.published, l = packet.dimensions?.llm;
   if (p?.mode !== "deep") return null;
@@ -181,6 +197,7 @@ export default function RunPage() {
           <AnswerCard packet={exp.knowledge_packet} />
           <h2 className="mt-10 text-3xl">Lo que dicen las fuentes</h2>
           <p className="muted mx-auto mt-1 max-w-2xl text-base">Cada punto es un hecho respaldado por citas literales comprobadas. Toca uno para ver sus fuentes y las posturas que lo discuten.</p>
+          <Origin packet={exp.knowledge_packet} />
           <Reach packet={exp.knowledge_packet} />
           <div className="mt-6"><Chronosphere packet={exp.knowledge_packet} titles={titles} /></div>
           {exp.knowledge_packet.uncertainties.length > 0 && (
