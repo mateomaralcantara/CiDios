@@ -25,6 +25,7 @@ _TOPIC_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
     ("mal-sufrimiento-libertad-causalidad", ("problema del mal", "sufrimiento", "libre albedrio")),
     ("religiones-del-mundo", ("religiones", "islam", "budis", "hindu")),
     ("ia-mente-conciencia", ("inteligencia artificial", " ia ", "mente artificial")),
+    ("teologia-comparada", (" adan ", "genesis", "pecado original", "jesus", "cristo", "trinidad", "teolog", "diluvio", " dios ")),
 ]
 
 _MODALITY_KEYWORDS = [
@@ -63,7 +64,8 @@ _BIBLE_ERAS: list[tuple[str, list[str]]] = [
 
 def _fold(text: str) -> str:
     t = unicodedata.normalize("NFKD", text.lower())
-    return " " + "".join(c for c in t if not unicodedata.combining(c)) + " "
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return " " + re.sub(r"[^\w-]+", " ", t).strip() + " "
 
 
 def interpret(prompt: str, preferences: dict[str, Any] | None = None) -> dict[str, Any]:

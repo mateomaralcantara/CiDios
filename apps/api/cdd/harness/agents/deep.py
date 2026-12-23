@@ -46,7 +46,8 @@ PLANNER = """Eres el director de una investigación académica exhaustiva. Divid
 permiten responderla a fondo y construir una cronología extensa: los periodos históricos de principio a fin, los hallazgos y
 autores decisivos, las disciplinas implicadas y las posturas enfrentadas (también las críticas a la opinión mayoritaria).
 Para cada subpregunta das 2 consultas en inglés (queries_en) y 1 en español (queries_es), de 3 a 7 palabras clave, para buscar
-en OpenAlex, Crossref, Europe PMC y arXiv. Sin operadores booleanos y sin repetir consultas."""
+en OpenAlex, Crossref, Europe PMC y arXiv. Sin operadores booleanos y sin repetir consultas.
+"""
 
 # Sin modelo de lenguaje: ángulos fijos que cubren historia, estado de la cuestión y crítica
 FALLBACK_ANGLES = [("", "panorama general"), ("history", "historia"), ("origins", "orígenes"), ("review", "estado de la cuestión"),
@@ -56,14 +57,14 @@ FALLBACK_ANGLES = [("", "panorama general"), ("history", "historia"), ("origins"
 
 def plan_subquestions(question: str, topic: str | None, n: int) -> tuple[list[dict[str, Any]], list[dict], str | None]:
     """Subpreguntas con sus consultas. Devuelve también el consumo del modelo y, si falló, el motivo."""
-    from .discovery import plan_queries
+    from .discovery import PLANNER_TOKENS, UNDERSTAND, plan_queries
     usage: list[dict] = []
     error = None
     if gemini.configured():
         try:
             res = gemini.GeminiClient().generate_json(
-                PLANNER.format(n=n), f"Pregunta de investigación: {question}\nÁrea: {topic or 'no identificada'}",
-                SUBQUESTION_SCHEMA, max_output_tokens=8192)
+                PLANNER.format(n=n) + UNDERSTAND, f"Pregunta de investigación: {question}\nÁrea: {topic or 'no identificada'}",
+                SUBQUESTION_SCHEMA, max_output_tokens=2 * PLANNER_TOKENS)
             usage.append(res.usage())
             out, seen = [], set()
             for sq in (res.data.get("subquestions") or [])[:n]:

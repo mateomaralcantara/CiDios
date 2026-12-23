@@ -164,7 +164,7 @@ def check_gemini(r: Report) -> None:
     try:
         res = GeminiClient().generate_json("Responde solo con el JSON pedido.", 'Devuelve {"estado": "ok"}.',
                                            {"type": "OBJECT", "properties": {"estado": {"type": "STRING"}}, "required": ["estado"]},
-                                           max_output_tokens=256, attempts=1)
+                                           max_output_tokens=2048, attempts=1)
         r.ok(f"Clave válida ({mask_secret(s.gemini_api_key)}) · modelo {res.model} · coste de la prueba {res.usd:.6f} USD")
     except GeminiError as e:
         r.fail(str(e)[:220], "Crea o copia la clave en https://aistudio.google.com/apikey y revisa CDD_GEMINI_MODEL")

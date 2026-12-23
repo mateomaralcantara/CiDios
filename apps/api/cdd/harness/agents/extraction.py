@@ -26,7 +26,7 @@ CATEGORIES = ["empirical_fact", "historical_document", "scholarly_consensus", "s
               "theological_interpretation", "religious_belief", "contested", "uncorroborated", "open_question"]
 PRECISIONS = ["exact_day", "exact_year", "approximate_year", "range", "decade", "century", "disputed", "unknown"]
 STANCES = ["supports", "challenges", "contextualizes", "qualifies"]
-PROMPT_VERSION = "extract-v2"
+PROMPT_VERSION = "extract-v3"
 
 SCHEMA = {"type": "OBJECT", "properties": {
     "claims": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
@@ -60,7 +60,10 @@ Reglas obligatorias:
    Fechas (is_event, date_start, date_end) solo si el fragmento las da, en años: negativo = a. e. c.; «3.8 billion years ago» =
    -3800000000. El sistema comprueba que la fecha se lee en el fragmento y descarta las demás. La fecha es la del hecho
    narrado, nunca el año en que se publicó la obra. «date_label»: la fecha en español tal como la da la fuente.
-6. Máximo {max_claims} afirmaciones; prefiere pocas y bien respaldadas."""
+6. La pregunta puede venir con faltas o dar por supuesta una creencia. No la descartes por eso ni exijas una respuesta única: recoge
+   cada postura documentada en los fragmentos (cálculos tradicionales, lecturas simbólicas, resultados científicos, críticas) como
+   afirmación atribuida a quien la sostiene. Una fecha calculada por una tradición es la de esa tradición, no un hecho demostrado.
+7. Máximo {max_claims} afirmaciones; prefiere pocas y bien respaldadas."""
 
 ROLES = {"biblical_historian": "historiador bíblico", "comparative_theologian": "teólogo comparativo",
          "philosopher_of_religion": "filósofo de la religión", "cosmologist": "cosmólogo y astrofísico",
@@ -213,12 +216,20 @@ def area_specialist(ctx: AgentContext) -> dict[str, Any]:
     rows.sort(key=lambda r: -len(qterms & {w[:5] for w in _norm(r["content"])}))
     rows = rows[: s.llm_max_chunks]
     ctx.tool("llm.generate")
+    spent: list[dict] = []
     try:
-        res = _ask(ctx, rows, max_claims=s.llm_max_claims, max_output_tokens=8192)
+        try:
+            res = _ask(ctx, rows, max_claims=s.llm_max_claims, max_output_tokens=BATCH_OUTPUT_TOKENS)
+        except gemini.GeminiError as e:
+            if not e.truncated or len(rows) < 2:
+                raise
+            spent += [e.usage] if e.usage else []       # no cupo la respuesta: se repite con la mitad más pertinente
+            rows = rows[: len(rows) // 2]
+            res = _ask(ctx, rows, max_claims=s.llm_max_claims, max_output_tokens=BATCH_OUTPUT_TOKENS)
     except gemini.GeminiError as e:
         # Sin Gemini la investigación sigue con el corpus verificado; se avisa en la traza en vez de fallar
         ctx.log(f"Gemini no disponible, se continúa solo con fuentes verificadas: {e}", level="warning")
-        return _result([], 0, [], "", [e.usage] if e.usage else [], llm_error=str(e))
+        return _result([], 0, [], "", spent + ([e.usage] if e.usage else []), llm_error=str(e))
     ctx.tool("evidence.write")
     _discard_previous(ctx, f"ia-{ctx.run_id[:8]}-")
     accepted, dropped, undated = _store(ctx, res, rows, topic_id, f"ia-{ctx.run_id[:8]}-")
@@ -226,7 +237,7 @@ def area_specialist(ctx: AgentContext) -> dict[str, Any]:
     ctx.log(f"{ROLES.get(ctx.agent_code, 'investigador')}: {proposed} afirmaciones propuestas por {res.model}; "
             f"{len(accepted)} aceptadas tras verificar las citas",
             data={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "usd": round(res.usd, 6)})
-    return _result(accepted, proposed, dropped, _unanswered(res), [res.usage()], chunks_sent=len(rows), model=res.model, undated=undated)
+    return _result(accepted, proposed, dropped, _unanswered(res), [*spent, res.usage()], chunks_sent=len(rows), model=res.model, undated=undated)
 
 
 # ---------------------------------------------------------------- lectura por lotes (investigación profunda)

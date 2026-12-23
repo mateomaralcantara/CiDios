@@ -29,27 +29,30 @@ AREA_EN: dict[str, str] = {
     "historia-ciencia-religion": "history of science and religion", "mal-sufrimiento-libertad-causalidad": "problem of evil free will",
 }
 
+# El «razonamiento» del modelo se descuenta de este límite: con pocos tokens la respuesta llega cortada
+PLANNER_TOKENS = 8192
+UNDERSTAND = ("La pregunta puede venir con faltas de ortografía o en lenguaje cotidiano: interpreta lo que la persona quiere saber y usa "
+              "los términos con que lo estudian los especialistas. Si da por supuesta una creencia, cubre tanto lo que dicen los textos y "
+              "tradiciones como lo que dicen las ciencias y la crítica histórica.")
+
 QUERY_SCHEMA = {"type": "OBJECT", "properties": {
     "queries_en": {"type": "ARRAY", "items": {"type": "STRING"}},
     "queries_es": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["queries_en", "queries_es"]}
 
 
 def plan_queries(question: str, topic: str | None, use_llm: bool = True) -> tuple[list[str], list[dict]]:
-    """Consultas bibliográficas. Con Gemini: 3-5 en inglés y 1-2 en español. Sin Gemini: respaldo determinista."""
+    """Consultas bibliográficas. Con Gemini: 3-5 en inglés y 1-2 en español. Sin Gemini: respaldo determinista.
+
+    Si Gemini falla lanza GeminiError: quien llama decide el respaldo y deja constancia del motivo."""
     usage: list[dict] = []
-    res = None
     if use_llm and gemini.configured():
-        try:
-            res = gemini.GeminiClient().generate_json(
-                "Eres un bibliotecario académico. Generas consultas breves (3-8 palabras clave) para buscar literatura "
-                "académica revisada por pares en OpenAlex, Crossref, Europe PMC y arXiv. Sin operadores booleanos.",
-                f"Pregunta de investigación: {question}\nÁrea: {topic or 'no identificada'}\n"
-                "Devuelve 3-5 consultas en inglés (queries_en) y 1-2 en español (queries_es) que cubran los aspectos "
-                "principales de la pregunta, incluidas posturas en desacuerdo.",
-                QUERY_SCHEMA, max_output_tokens=512)
-        except gemini.GeminiError:
-            res = None   # sin Gemini se usan las consultas deterministas de abajo
-    if res is not None:
+        res = gemini.GeminiClient().generate_json(
+            "Eres un bibliotecario académico. Generas consultas breves (3-8 palabras clave) para buscar literatura "
+            "académica revisada por pares en OpenAlex, Crossref, Europe PMC y arXiv. Sin operadores booleanos. " + UNDERSTAND,
+            f"Pregunta de investigación: {question}\nÁrea: {topic or 'no identificada'}\n"
+            "Devuelve 3-5 consultas en inglés (queries_en) y 1-2 en español (queries_es) que cubran los aspectos "
+            "principales de la pregunta, incluidas posturas en desacuerdo.",
+            QUERY_SCHEMA, max_output_tokens=PLANNER_TOKENS)
         usage.append(res.usage())
         qs = [q.strip() for q in (res.data.get("queries_en", [])[:5] + res.data.get("queries_es", [])[:2]) if q.strip()]
         if qs:
@@ -82,13 +85,16 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
     s = get_settings()
     question, topic = ctx.task_input["question"], ctx.task_input.get("topic")
     usage: list[dict] = []
+    planner_error = None
     if gemini.configured():
         ctx.tool("llm.generate")
     try:
         queries, usage = plan_queries(question, topic)
     except gemini.GeminiError as e:
         ctx.log(f"Gemini no pudo planificar las consultas ({e}); se usan consultas de respaldo", level="warning")
+        planner_error = str(e)
         queries, _ = plan_queries(question, topic, use_llm=False)
+        usage = [e.usage] if e.usage else []
     ctx.log(f"Consultas bibliográficas: {queries}", data={"queries": queries})
     sources = sources_for(topic, s.connectors_enabled)
     reports, cands = [], []
@@ -149,7 +155,7 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
     ctx.log(f"Dimensión 1: {len(docs)} obras publicadas incorporadas (de {len(unique)} candidatas en {', '.join(sources) or 'ningún repositorio'})")
     return {"dimension": "published", "queries": queries, "sources": sources, "documents": docs, "full_texts": full_texts,
             "chunk_ids": [cid for d in docs for cid in d["chunk_ids"]], "connector_reports": reports,
-            "candidates_seen": len(unique), "retracted_excluded": retracted, "_usage": usage}
+            "candidates_seen": len(unique), "retracted_excluded": retracted, "planner_error": planner_error, "_usage": usage}
 
 
 def _experts(ctx: AgentContext) -> dict[str, Any]:

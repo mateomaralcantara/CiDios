@@ -110,6 +110,14 @@ def handler(req: httpx.Request) -> httpx.Response:
     return httpx.Response(404)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def leave_no_claims():
+    """Otras pruebas cuentan las afirmaciones de la biblioteca."""
+    yield
+    with service_tx() as conn:
+        conn.execute("delete from public.claims where origin = 'llm_extracted'")
+
+
 @pytest.fixture
 def external(monkeypatch):
     s = get_settings()
@@ -209,17 +217,92 @@ def test_pasted_key_with_newline_is_cleaned(monkeypatch):
     assert s.gemini_api_key == "AIzaFAKEKEY123" and s.gemini_model == "gemini-test"
 
 
-def test_plan_queries_falls_back_when_gemini_fails(monkeypatch):
-    from cdd.harness.agents import discovery
-    from cdd.providers import gemini
+ADAM = "Cuanto hace aprovimadmanete que vivio Adán?"
 
-    def boom(*a, **k):
-        raise gemini.GeminiError("caída simulada")
-    monkeypatch.setattr(gemini, "configured", lambda: True)
-    monkeypatch.setattr(gemini.GeminiClient, "__init__", lambda self, *a, **k: None)
-    monkeypatch.setattr(gemini.GeminiClient, "generate_json", boom)
-    qs, usage = discovery.plan_queries("¿Qué dicen los manuscritos del mar Muerto sobre Isaías?", None)
-    assert qs and usage == []
+
+def run_adam(user, monkeypatch, reply, found=True):
+    """Lanza la pregunta tal como la escribió una persona real, con Gemini y el catálogo simulados."""
+    seen = []
+
+    def search(self, q, limit=5):
+        from cdd.connectors.base import Candidate, ConnectorReport
+        seen.append(q)
+        hit = found and "adam" in q.lower()
+        c = Candidate(source="openalex", authors=[], title="Dating the World: biblical chronology and Adam", year=2015, doi="10.9/adam",
+                      abstract="Archbishop Ussher calculated from the genealogies of Genesis that Adam was created in 4004 BC, a date "
+                               "that modern scholars regard as a religious tradition rather than a historical measurement, while other readings "
+                               "of the genealogies propose symbolic or incomplete lists of generations.")
+        return ConnectorReport(connector="openalex", query=q, ok=True, candidates=[c] if hit else [])
+
+    def generate(self, system, prompt, schema, *, max_output_tokens=0, **k):
+        return reply(schema, max_output_tokens)
+    monkeypatch.setattr(get_settings(), "connectors_enabled", ["openalex"])
+    monkeypatch.setattr("cdd.connectors.openalex.OpenAlexConnector.search", search)
+    monkeypatch.setattr(GeminiClient, "generate_json", generate)
+    r = engine.create_investigation(user, ADAM, {"modality": "article"}, force_new=True)
+    state = engine.process_run(r["run_id"])
+    with service_tx() as c:
+        result = c.execute("select result from public.harness_runs where id=%s", (r["run_id"],)).fetchone()["result"]
+        c.execute("delete from public.claims where run_id=%s", (r["run_id"],))
+    return state, result, seen
+
+
+def result_of(data):
+    from cdd.providers.gemini import LLMResult
+    return LLMResult(data=data, text="", model="simulado")
+
+
+GOOD_QUERIES = {"queries_en": ["historical Adam biblical chronology genealogies Genesis"], "queries_es": []}
+
+
+def test_planner_leaves_room_for_reasoning(external, user, monkeypatch):
+    """Con 512 tokens el «razonamiento» agotaba la respuesta y se buscaba la frase literal, faltas incluidas."""
+    asked = []
+
+    def reply(schema, tokens):
+        asked.append(tokens)
+        if "queries_en" in schema["properties"]:
+            return result_of(GOOD_QUERIES)
+        return result_of({"unanswered": "", "claims": [{
+            "title": "Cálculo de Ussher", "statement": "Ussher situó la creación de Adán en el 4004 a. e. c.", "category": "religious_belief",
+            "discipline": "Teología", "asserted_by": "James Ussher", "is_event": True, "date_start": -4004, "date_precision": "exact_year",
+            "evidence": [{"chunk": f"C{i}", "quote": "calculated from the genealogies of Genesis that Adam was created in 4004 BC",
+                          "stance": "supports"} for i in (1, 2, 3)]}]})
+    state, result, seen = run_adam(user, monkeypatch, reply)
+    assert state == "READY" and result["claims"] == 1
+    assert min(asked) >= 8192 and any("Adam" in q for q in seen)
+
+
+def test_silent_planner_failure_is_now_explained(external, user, monkeypatch):
+    def reply(schema, tokens):
+        raise GeminiError("Gemini devolvió JSON no válido (finishReason=MAX_TOKENS)")
+    state, result, _ = run_adam(user, monkeypatch, reply)
+    assert state == "PARTIAL" and result["stage"] == "planner" and "MAX_TOKENS" in result["cause"] and result["works"] == []
+    assert "no se reconoció un área" not in result["message"] and "No significa que no haya estudios" in result["message"]
+
+
+def test_unreadable_works_are_listed(external, user, monkeypatch):
+    def reply(schema, tokens):
+        if "queries_en" in schema["properties"]:
+            return result_of(GOOD_QUERIES)
+        raise GeminiError("Cuota o límite de peticiones de Gemini alcanzado.", 429)
+    state, result, _ = run_adam(user, monkeypatch, reply)
+    assert state == "PARTIAL" and result["stage"] == "reading" and "Cuota" in result["cause"]
+    assert result["works"][0]["title"].startswith("Dating the World")
+
+
+def test_model_reason_is_shown_when_nothing_can_be_cited(external, user, monkeypatch):
+    def reply(schema, tokens):
+        return result_of(GOOD_QUERIES if "queries_en" in schema["properties"] else {"claims": [], "unanswered": "Los textos no dan fechas."})
+    state, result, _ = run_adam(user, monkeypatch, reply)
+    assert state == "PARTIAL" and result["stage"] == "no_claims" and "Los textos no dan fechas." in result["message"]
+
+
+def test_adam_is_recognised_as_theology():
+    from cdd.harness.agents.governance import interpret as read
+    assert read(ADAM)["topic"] == "teologia-comparada"
+    assert read("¿Cómo adantar una planta?")["topic"] is None
+    assert read("¿Qué es la IA?")["topic"] == "ia-mente-conciencia"
 
 
 def test_broken_gemini_does_not_fail_the_investigation(external, user, monkeypatch):

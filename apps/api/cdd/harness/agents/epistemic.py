@@ -25,7 +25,6 @@ from ...experience.contracts import (
 )
 from ...experience.eras import UNIVERSAL
 from ...library.embeddings import _norm
-from ...providers import gemini
 from ..context import AgentContext, NoEvidence
 
 ERA_BOUNDS = [(-10_000, 0, "Antigüedad (a. e. c.)"), (1, 399, "Siglos I–IV"), (400, 1399, "Antigüedad tardía y Edad Media"),
@@ -75,6 +74,47 @@ def _all_claim_ids(ctx: AgentContext) -> list[str]:
     return ids
 
 
+def _why_nothing(deps: dict[str, Any], area: str | None, topic: str | None) -> tuple[str, dict[str, Any]]:
+    """Explica en qué paso se quedó la investigación: no es lo mismo no encontrar obras que no poder leerlas."""
+    published = deps.get("acquire_published") or {}
+    docs = [d for k in ("acquire_published", "acquire_experts") for d in (deps.get(k) or {}).get("documents", [])]
+    reads = [v for k, v in deps.items() if k.startswith("extract")]
+    llm_error = next((r["llm_error"] for r in reads if r.get("llm_error")), None)
+    unanswered = " ".join(dict.fromkeys(r["unanswered"] for r in reads if r.get("unanswered")))[:700]
+    failed = sorted({f"{r['connector']}: {r['error']}" for r in published.get("connector_reports", []) if r.get("error")})
+    cause, stage = None, "library"
+    if not published:
+        msg = "La biblioteca no tiene evidencia verificada sobre esta pregunta y la búsqueda en catálogos externos está desactivada."
+        tips = ["Aporta documentos con derechos de uso en la Biblioteca."]
+    elif published.get("planner_error") and (llm_error or not docs):
+        docs = []      # se encontraron sin haber entendido la pregunta: no se presentan como respuesta
+        stage, cause = "planner", published["planner_error"]
+        msg = ("No se pudo interpretar tu pregunta porque la inteligencia artificial no respondió. Buscar con tus palabras tal cual no dio "
+               "ningún resultado útil. No significa que no haya estudios sobre el tema.")
+        tips = ["Vuelve a intentarlo en unos minutos.", "Revisa la ortografía y usa palabras clave del tema."]
+    elif not docs:
+        stage, cause = "search", "; ".join(failed) or None
+        msg = "Se buscó en los catálogos académicos y no apareció ninguna obra lo bastante relacionada con tu pregunta."
+        tips = ["Añade el contexto: época, disciplina o autores.", "Prueba la investigación Profunda, que busca desde muchos ángulos."]
+    elif not reads:
+        stage = "no_llm"
+        msg = (f"Se incorporaron {len(docs)} obras publicadas a la biblioteca, pero sin un LLM configurado (CDD_GEMINI_API_KEY) "
+               "no se pueden convertir en afirmaciones citadas.")
+        tips = ["Configura la clave de Gemini."]
+    elif llm_error:
+        stage, cause = "reading", llm_error
+        msg = f"Se encontraron {len(docs)} obras sobre tu pregunta, pero la inteligencia artificial no pudo leerlas."
+        tips = ["Vuelve a intentarlo en unos minutos: las obras ya están en la biblioteca."]
+    else:
+        stage = "no_claims"
+        msg = f"Se leyeron {len(docs)} obras y ninguna permite responder con una cita comprobable."
+        if unanswered:
+            msg += f" Según la lectura: {unanswered}"
+        tips = ["Prueba la investigación Profunda, que lee cientos de obras.", "Haz la pregunta más concreta."]
+    works = [{"id": str(d["document_id"]), "title": d["title"]} for d in docs if d.get("document_id") and d.get("title")][:6]
+    return msg + " No se genera contenido sin fuentes.", {"topic": topic, "area": area, "stage": stage, "cause": cause, "suggestions": tips, "works": works}
+
+
 def consensus_analyst(ctx: AgentContext) -> dict[str, Any]:
     ctx.tool("evidence.read")
     if ctx.task_input["mode"] == "analyze":
@@ -84,20 +124,7 @@ def consensus_analyst(ctx: AgentContext) -> dict[str, Any]:
             topic = ctx.task_input.get("topic")
             area = conn.execute("select title, content_status from public.topics where slug = %s", (topic,)).fetchone() if topic else None
         if not claims:
-            if area:
-                msg = (f"No hay evidencia verificada en la biblioteca para esta pregunta. Área detectada: «{area['title']}»"
-                       + (" (todavía sin contenido verificado)." if area["content_status"] == "empty" else "."))
-            else:
-                msg = "No hay evidencia verificada en la biblioteca para esta pregunta, y no se reconoció un área de la enciclopedia."
-            ext_docs = sum(len(ctx.deps.get(k, {}).get("documents", [])) for k in ("acquire_published", "acquire_experts"))
-            if ext_docs and not any(k.startswith("extract") for k in ctx.deps) and not gemini.configured():
-                msg += (f" Se incorporaron {ext_docs} obras publicadas a la biblioteca, pero sin un LLM configurado "
-                        "(CDD_GEMINI_API_KEY) no se pueden convertir en afirmaciones citadas.")
-            raise NoEvidence(msg + " No se genera contenido sin fuentes.", {
-                "topic": topic, "area": area["title"] if area else None,
-                "suggestions": ["Aporta documentos con derechos de uso en la Biblioteca (o pide a un editor que los revise y publique).",
-                                "Reformula la pregunta con términos más concretos.",
-                                "Cuando estén activos los conectores y la extracción asistida, se podrán incorporar fuentes externas."]})
+            raise NoEvidence(*_why_nothing(ctx.deps, area["title"] if area else None, topic))
         if merged:
             ctx.log(f"{merged} hechos repetidos entre lecturas se han unificado")
         coverage, gaps = _coverage(claims, topic)

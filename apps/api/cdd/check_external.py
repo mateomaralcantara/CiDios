@@ -26,7 +26,7 @@ def main() -> int:
         try:
             r = GeminiClient().generate_json(
                 "Responde solo con el JSON pedido.", "Devuelve {\"estado\": \"ok\"}.",
-                {"type": "OBJECT", "properties": {"estado": {"type": "STRING"}}, "required": ["estado"]}, max_output_tokens=256)
+                {"type": "OBJECT", "properties": {"estado": {"type": "STRING"}}, "required": ["estado"]}, max_output_tokens=2048)
             print(f"  ✓ responde ({r.model}) en {time.monotonic() - t:.1f}s · {r.input_tokens}+{r.output_tokens} tokens · "
                   f"{r.usd:.6f} USD · respuesta {r.data}")
         except GeminiError as e:
