@@ -315,7 +315,7 @@ def test_available_engines_are_reported_with_the_reason(local, user):
     from cdd.auth import issue_dev_token
     from cdd.main import app
     client = TestClient(app)
-    h = {"Authorization": f"Bearer {issue_dev_token(user.user_id, user.claims["email"])}"}
+    h = {"Authorization": "Bearer " + issue_dev_token(user.user_id, user.claims["email"])}
     e = client.get("/v1/engines", headers=h).json()
     assert e["ollama"]["model"] == "qwen3:8b" and e["gemini"]["model"] is None and "clave" in e["gemini"]["reason"]
     State.ollama_mode = "down"
