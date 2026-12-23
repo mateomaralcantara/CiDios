@@ -125,8 +125,8 @@ export default function Entrar() {
             )}
           </form>
         </>
-      ) : (
-        <p className="ui muted mt-4 text-sm">Supabase Auth no está configurado en este despliegue (NEXT_PUBLIC_SUPABASE_URL).</p>
+      ) : !devAuth && (
+        <p className="ui muted mt-4 text-sm">El acceso no está disponible en este momento. Inténtalo más tarde.</p>
       )}
       {msg && <p role={msg.kind === "error" ? "alert" : "status"} data-testid="auth-message"
         className={`ui mx-auto mt-5 max-w-lg rounded-xl border px-4 py-3 text-base ${msg.kind === "error"
@@ -134,13 +134,16 @@ export default function Entrar() {
           : "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"}`}>{msg.text}</p>}
       {devAuth && (
         <div className="ui card mt-8 p-6">
-          <p className="font-semibold">Modo desarrollo</p>
-          <p className="muted text-xs">Tokens locales firmados por la API; deshabilitados en staging y producción.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button className="btn" data-testid="dev-owner" onClick={() => run(async () => { await signInDev("owner"); router.push("/investigar"); })}>Propietario</button>
-            <button className="btn" data-testid="dev-user" onClick={() => run(async () => { await signInDev("user"); router.push("/investigar"); })}>Usuario</button>
-            <button className="btn" onClick={() => run(async () => { await signInDev("user2"); router.push("/investigar"); })}>Usuario 2</button>
-          </div>
+          <button className="btn btn-primary w-full py-3 text-lg" data-testid="dev-owner"
+            onClick={() => run(async () => { await signInDev("owner"); router.push("/investigar"); })}>Entrar como propietario</button>
+          <p className="muted mt-3 text-sm">Estás en tu copia local. No necesitas contraseña.</p>
+          <details className="mt-4 text-sm">
+            <summary className="muted cursor-pointer">Probar como otro usuario</summary>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <button className="btn" data-testid="dev-user" onClick={() => run(async () => { await signInDev("user"); router.push("/investigar"); })}>Usuario</button>
+              <button className="btn" onClick={() => run(async () => { await signInDev("user2"); router.push("/investigar"); })}>Usuario 2</button>
+            </div>
+          </details>
         </div>
       )}
     </div>

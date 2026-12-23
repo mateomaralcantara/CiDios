@@ -90,7 +90,7 @@ def announce(open_browser: bool, log_path: Path) -> None:
     for _ in range(120):
         try:
             with urllib.request.urlopen(WEB_URL, timeout=30):
-                print(f"\n  LISTO → {WEB_URL}\n  Entrar → Propietario → Investigar → Profunda\n  Para cerrar todo: Ctrl+C\n", flush=True)
+                print(f"\n  LISTO → {WEB_URL}\n  Entrar como propietario → Investigar → Profunda\n  Para cerrar todo: Ctrl+C\n", flush=True)
                 if open_browser:
                     webbrowser.open(f"{WEB_URL}/entrar")
                 return

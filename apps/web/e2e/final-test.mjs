@@ -22,6 +22,7 @@ page.on("pageerror", (e) => console.log("pageerror:", e.message));
 
 // 1. Usuario entra y lanza la investigación desde la UI
 await page.goto(`${WEB}/entrar`);
+await page.getByText("Probar como otro usuario").click();
 await page.getByTestId("dev-user").click();
 await page.waitForURL("**/investigar");
 await page.getByTestId("prompt").fill(PROMPT);
