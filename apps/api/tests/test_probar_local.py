@@ -22,3 +22,13 @@ def test_schema_is_untouched_when_everything_is_available():
     sql = "create extension if not exists unaccent;\nwith unaccent, spanish_stem;"
     assert adapt(sql, {"unaccent", "pg_trgm", "pgcrypto"}) == sql
     assert "unaccent" not in adapt(sql, set())
+
+
+def test_expired_session_is_not_blamed_on_supabase():
+    import pytest
+    from fastapi import HTTPException
+
+    from cdd.auth import decode_token, issue_dev_token
+    with pytest.raises(HTTPException) as e:
+        decode_token(issue_dev_token("00000000-0000-0000-0000-000000000001", "a@b.c", ttl_s=-60))
+    assert e.value.status_code == 401 and "ha caducado" in e.value.detail and "SUPABASE" not in e.value.detail

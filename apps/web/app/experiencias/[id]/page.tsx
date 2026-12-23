@@ -8,7 +8,7 @@ import { Chronosphere } from "@/components/Chronosphere";
 import { CategoryChip } from "@/components/ClaimCard";
 import { IllustrationFigure } from "@/components/Illustration";
 import { SchematicMap } from "@/components/SchematicMap";
-import { API_URL, api } from "@/lib/api";
+import { API_URL, api, freshToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { STANCE_LABEL, TIER_STYLE, type BibEntry, type Experience, type KnowledgePacket, type Mission, type PacketClaim, type Progress } from "@/lib/types";
 
@@ -164,7 +164,7 @@ export default function ExperiencePage() {
   const [exportErr, setExportErr] = useState<string | null>(null);
   const download = async (format: "json" | "markdown") => {
     setExportErr(null);
-    const res = await fetch(`${API_URL}/v1/experiences/${id}/export?format=${format}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => null);
+    const res = await fetch(`${API_URL}/v1/experiences/${id}/export?format=${format}`, { headers: token ? { Authorization: `Bearer ${await freshToken(token)}` } : {} }).catch(() => null);
     if (!res?.ok) { setExportErr("No se pudo exportar. Inténtalo de nuevo en unos minutos."); return; }
     const blob = await res.blob();
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);

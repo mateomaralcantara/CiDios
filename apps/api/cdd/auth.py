@@ -57,6 +57,7 @@ def issue_dev_token(user_id: str, email: str, ttl_s: int = 3600) -> str:
 def decode_token(token: str) -> dict[str, Any]:
     s = get_settings()
     errors: list[str] = []
+    expired = False
     if s.supabase_jwks_url:
         global _jwks_client
         _jwks_client = _jwks_client or jwt.PyJWKClient(s.supabase_jwks_url)
@@ -64,11 +65,13 @@ def decode_token(token: str) -> dict[str, Any]:
             key = _jwks_client.get_signing_key_from_jwt(token)
             return jwt.decode(token, key.key, algorithms=["RS256", "ES256"], audience=s.jwt_audience)
         except jwt.PyJWTError as e:
+            expired |= isinstance(e, jwt.ExpiredSignatureError)
             errors.append(f"jwks: {e}")
     if s.supabase_jwt_secret:
         try:
             return jwt.decode(token, s.supabase_jwt_secret, algorithms=["HS256"], audience=s.jwt_audience)
         except jwt.PyJWTError as e:
+            expired |= isinstance(e, jwt.ExpiredSignatureError)
             errors.append(f"hs256: {e}")
     if _dev_allowed(s):
         try:
@@ -76,7 +79,10 @@ def decode_token(token: str) -> dict[str, Any]:
             if claims.get("iss") == "cdd-dev":
                 return claims
         except jwt.PyJWTError as e:
+            expired |= isinstance(e, jwt.ExpiredSignatureError)
             errors.append(f"dev: {e}")
+    if expired:  # la firma es correcta: no hay nada que configurar, solo hay que renovar la sesión
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tu sesión ha caducado. Vuelve a entrar.")
     if not (s.supabase_jwks_url or s.supabase_jwt_secret):
         errors.append("la API no tiene CDD_SUPABASE_JWKS_URL ni CDD_SUPABASE_JWT_SECRET")
     try:

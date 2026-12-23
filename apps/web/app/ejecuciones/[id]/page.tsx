@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chronosphere } from "@/components/Chronosphere";
-import { API_URL, api, formatDate, formatUsd } from "@/lib/api";
+import { API_URL, api, formatDate, formatUsd, freshToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { streamEvents } from "@/lib/sse";
 import type { Experience, KnowledgePacket } from "@/lib/types";
@@ -84,7 +84,7 @@ export default function RunPage() {
     const stop = new AbortController();
     let state = "";
     void streamEvents(`${API_URL}/v1/runs/${id}/stream`, {
-      token, signal: stop.signal, finished: () => TERMINAL.has(state),
+      token: () => freshToken(token), signal: stop.signal, finished: () => TERMINAL.has(state),
       onMessage: (m) => {
         if (m.event === "state") { state = JSON.parse(m.data).state; if (TERMINAL.has(state)) refresh(); return; }
         if (m.event !== "harness") return;

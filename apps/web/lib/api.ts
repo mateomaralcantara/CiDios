@@ -1,10 +1,58 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-export async function api<T>(path: string, opts: { token?: string | null; method?: string; body?: unknown } = {}): Promise<T> {
+// Sesiones caducadas: AuthProvider registra cómo renovarlas y aquí se recuerda qué token sustituye a cuál,
+// para que las páginas abiertas sigan funcionando sin enterarse.
+let renew: ((token: string) => Promise<string | null>) | null = null;
+const replaced = new Map<string, string>();
+const renewing = new Map<string, Promise<string | null>>();
+
+export function onExpired(handler: typeof renew) { renew = handler; }
+
+export function currentToken(token: string): string {
+  let t = token;
+  while (replaced.has(t)) t = replaced.get(t)!;
+  return t;
+}
+
+function renewOnce(token: string): Promise<string | null> {
+  let p = renewing.get(token);
+  if (!p) {
+    p = (renew ? renew(token) : Promise.resolve(null)).catch(() => null)
+      .then((t) => { if (t && t !== token) { replaced.set(token, t); return t; } return null; })
+      .finally(() => renewing.delete(token));
+    renewing.set(token, p);
+  }
+  return p;
+}
+
+type Options = { token?: string | null; method?: string; body?: unknown };
+
+export async function api<T>(path: string, opts: Options = {}): Promise<T> {
+  if (!opts.token) return request<T>(path, opts);
+  const token = currentToken(opts.token);
+  try {
+    return await request<T>(path, { ...opts, token });
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    const now = currentToken(token);  // otra petición pudo renovarlo mientras tanto
+    const next = now !== token ? now : await renewOnce(token);
+    if (!next) throw e;
+    return request<T>(path, { ...opts, token: next });
+  }
+}
+
+/** Para lo que no pasa por api() (registro en vivo, descargas): comprueba la sesión y devuelve un token vigente. */
+export async function freshToken(token: string): Promise<string> {
+  await api("/v1/me", { token }).catch(() => null);
+  return currentToken(token);
+}
+
+async function request<T>(path: string, opts: Options): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {

@@ -24,7 +24,8 @@ export function parseSse(buffer: string): { messages: SseMessage[]; rest: string
 }
 
 interface Options {
-  token: string;
+  /** Una función permite renovar la sesión en cada conexión: una investigación puede durar más que el token */
+  token: string | (() => Promise<string>);
   signal: AbortSignal;
   onMessage: (m: SseMessage) => void;
   /** true cuando ya no hay nada más que esperar (la investigación terminó) */
@@ -38,7 +39,8 @@ export async function streamEvents(url: string, { token, signal, onMessage, fini
   let failures = 0;
   while (!signal.aborted) {
     try {
-      const res = await fetch(`${url}?after=${last}`, { headers: { Authorization: `Bearer ${token}` }, signal, cache: "no-store" });
+      const bearer = typeof token === "string" ? token : await token();
+      const res = await fetch(`${url}?after=${last}`, { headers: { Authorization: `Bearer ${bearer}` }, signal, cache: "no-store" });
       if ([401, 403, 404].includes(res.status)) return;   // reintentar no lo arregla
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
       const reader = res.body.getReader();

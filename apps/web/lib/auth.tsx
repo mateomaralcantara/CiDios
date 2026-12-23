@@ -1,7 +1,7 @@
 "use client";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ApiError, api } from "./api";
+import { ApiError, api, currentToken, onExpired } from "./api";
 
 export interface Session { token: string; userId: string; email: string | null; role: string }
 
@@ -22,6 +22,7 @@ interface AuthCtx {
 
 const Ctx = createContext<AuthCtx | null>(null);
 const KEY = "cdd.dev-session";
+const WHO = "cdd.dev-user";
 // Prueba local aislada (python -m cdd.probar_local): ignora el Supabase de .env.local y usa los accesos de desarrollo
 const LOCAL_TEST = process.env.NEXT_PUBLIC_LOCAL_TEST === "true";
 const SUPABASE_URL = LOCAL_TEST ? undefined : process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -44,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     for (let attempt = 0; ; attempt++) {
       try {
         const me = await api<{ user_id: string | null; role: string; email: string | null }>("/v1/me", { token });
-        return me.user_id ? { token, userId: me.user_id, email: me.email, role: me.role } : null;
+        return me.user_id ? { token: currentToken(token), userId: me.user_id, email: me.email, role: me.role } : null;
       } catch (e) {
         const temporary = e instanceof ApiError && (e.status === 0 || e.status >= 500);
         if (!temporary || attempt >= 4) return null;
@@ -54,6 +55,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Sesión caducada: se renueva sola; si no es posible, se cierra para no aparentar que sigues dentro
+    onExpired(async () => {
+      let token: string | null = null;
+      if (supabase) {
+        const { data, error } = await supabase.auth.refreshSession();
+        if (error && !(error.status && error.status >= 400 && error.status < 500)) throw error;  // corte de red: no cierra la sesión
+        token = data.session?.access_token ?? null;
+      }
+      else if (DEV_AUTH && localStorage.getItem(WHO)) {
+        token = (await api<{ access_token: string }>("/v1/auth/dev-token", { body: { user: localStorage.getItem(WHO) } })).access_token;
+        localStorage.setItem(KEY, token);
+      }
+      if (!token) { localStorage.removeItem(KEY); setSession(null); }
+      return token;
+    });
     (async () => {
       if (supabase) {
         // Suscribirse ANTES de getSession: el evento PASSWORD_RECOVERY se emite al procesar el enlace del correo
@@ -82,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signInDev: async (who) => {
       const r = await api<{ access_token: string }>("/v1/auth/dev-token", { body: { user: who } });
       localStorage.setItem(KEY, r.access_token);
+      localStorage.setItem(WHO, who);
       setSession(await fromToken(r.access_token));
     },
     signInPassword: async (email, password) => {
@@ -121,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     signOut: async () => {
       localStorage.removeItem(KEY);
+      localStorage.removeItem(WHO);
       if (supabase) await supabase.auth.signOut();
       setSession(null);
     },
