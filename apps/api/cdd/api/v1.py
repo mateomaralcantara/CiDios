@@ -214,7 +214,7 @@ def create_investigation(body: InvestigationIn, p: Principal = Depends(require_u
 @router.get("/investigations")
 def my_investigations(p: Principal = Depends(require_user)) -> list[dict[str, Any]]:
     with user_tx(p.claims) as conn:
-        rows = conn.execute("""select i.id, i.prompt, i.status, i.created_at, i.intent,
+        rows = conn.execute("""select i.id, i.prompt, i.status, i.created_at, i.intent, coalesce(i.preferences->>'search_mode', 'quick') as search_mode,
                                  r.id as run_id, r.state::text as state, r.spent_usd, r.result
                                from public.investigations i left join public.harness_runs r on r.investigation_id=i.id
                                where i.owner_id = %s order by i.created_at desc limit 100""", (p.user_id,)).fetchall()

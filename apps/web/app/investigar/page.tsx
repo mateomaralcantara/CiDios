@@ -12,7 +12,7 @@ const STATE_LABEL: Record<string, string> = {
   PAUSED: "En pausa", AWAITING_APPROVAL: "Esperando aprobación", BUDGET_EXHAUSTED: "Detenida",
 };
 
-interface Inv { id: string; prompt: string; status: string; created_at: string; run_id: string; state: string; spent_usd: string; result: { experience_id?: string } }
+interface Inv { id: string; prompt: string; status: string; created_at: string; run_id: string; state: string; spent_usd: string; search_mode?: string; result: { experience_id?: string } }
 
 export default function Investigar() {
   const { session, ready } = useAuth();
@@ -67,6 +67,7 @@ export default function Investigar() {
       <div className="ui space-y-2">{list.map((i) => (
         <div key={i.id} className="card flex flex-wrap items-center gap-3 p-3 text-sm">
           <span className="chip bg-stone-100 dark:bg-stone-800">{STATE_LABEL[i.state] ?? "Investigando…"}</span>
+          {i.search_mode === "deep" && <span className="chip bg-amber-100 dark:bg-amber-950">Profunda</span>}
           <span className="flex-1 truncate" title={i.prompt}>{i.prompt}</span>
           <span className="muted">{formatDate(i.created_at)}</span>
           <Link className="underline" href={`/ejecuciones/${i.run_id}`}>Ver investigación</Link>

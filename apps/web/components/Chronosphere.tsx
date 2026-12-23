@@ -385,7 +385,7 @@ export function Chronosphere({ packet, titles }: { packet: KnowledgePacket; titl
           <div className="ui mt-3 flex flex-wrap justify-center gap-2">
             {undated.map((c) => (
               <button key={c.id} className="cs-filter" onClick={() => { setSel(null); setExtra(c); }} title={c.statement}>
-                <span className="cs-dot" style={{ background: colorOf(c.category) }} />{shortName(c).slice(0, 60)}
+                <span className="cs-dot" style={{ background: colorOf(c.category) }} />{shortName(c)}
               </button>))}
           </div>
         </div>)}
