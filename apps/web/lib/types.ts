@@ -32,7 +32,7 @@ export interface PacketClaim {
   origin?: "curated" | "llm_extracted"; generated_by?: { provider?: string; model?: string; title?: string };
 }
 
-export interface AnswerPoint { label: string; datum: string; explanation: string; certainty: "high" | "medium" | "low" | "none"; claim_ids: string[] }
+export interface AnswerPoint { label: string; datum: string; measures: string; exact: boolean; explanation: string; certainty: "high" | "medium" | "low" | "none"; claim_ids: string[] }
 export interface Answer { science: AnswerPoint; others: AnswerPoint[]; model: string | null }
 
 export interface KnowledgePacket {

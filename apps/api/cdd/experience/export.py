@@ -27,7 +27,10 @@ def to_markdown(packet: dict[str, Any], spec: dict[str, Any]) -> str:
     if answer := packet.get("answer"):
         out += ["## Qué dice la ciencia", ""]
         if answer["science"]["datum"]:
-            out += [f"**{answer['science']['datum']}**", ""]
+            if not answer["science"].get("exact", True):
+                out += ["No hay un dato científico de lo que se pregunta. Lo más cercano que mide la ciencia:", ""]
+            about = answer["science"].get("measures")
+            out += [f"**{answer['science']['datum']}**" + (f" — {about}" if about else ""), ""]
         out += [answer["science"]["explanation"], ""]
         for o in answer["others"]:
             out += [f"**{o['label']}:** {' — '.join(x for x in (o['datum'], o['explanation']) if x)}", ""]

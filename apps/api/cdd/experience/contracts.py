@@ -126,6 +126,8 @@ class BibEntry(_M):
 class AnswerPoint(_M):
     label: str = ""                      # de quién es la respuesta (vacío en la científica)
     datum: str = ""                      # el dato exacto; vacío si las fuentes no lo dan
+    measures: str = ""                   # a qué se refiere el dato: «edad de los fósiles más antiguos de Homo sapiens»
+    exact: bool = True                   # False: no es lo que se pregunta, sino lo más cercano que mide la ciencia
     explanation: str = ""
     certainty: Literal["high", "medium", "low", "none"] = "none"
     claim_ids: list[str] = []

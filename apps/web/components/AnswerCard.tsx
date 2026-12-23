@@ -28,7 +28,11 @@ export function AnswerCard({ packet }: { packet: KnowledgePacket }) {
     <section className="card mx-auto mt-8 max-w-4xl p-6" data-testid="answer">
       <p className="ui accent text-sm font-semibold uppercase tracking-[0.14em]">Qué dice la ciencia</p>
       {a.science.datum
-        ? <p className="mt-2 text-3xl font-bold" data-testid="answer-datum">{a.science.datum}</p>
+        ? <>
+          {!a.science.exact && <p className="mt-2" data-testid="answer-nearby"><strong className="text-xl">No hay un dato científico de lo que preguntas.</strong><br />Lo más cercano que mide la ciencia:</p>}
+          <p className={`mt-2 font-bold ${a.science.exact ? "text-3xl" : "text-2xl"}`} data-testid="answer-datum">{a.science.datum}</p>
+          {a.science.measures && <p className="muted" data-testid="answer-measures">{a.science.measures}</p>}
+        </>
         : <p className="mt-2 text-xl font-semibold" data-testid="answer-no-datum">Sin dato exacto</p>}
       {CERTAINTY[a.science.certainty] && <p className="ui mt-2"><span className="chip bg-stone-100 dark:bg-stone-800">{CERTAINTY[a.science.certainty]}</span></p>}
       <p className="mt-3 text-lg">{a.science.explanation}</p>

@@ -38,5 +38,8 @@ resultado va en `KnowledgePacket.answer` (contrato 1.2.0) y encabeza la página.
 La certeza «alta» exige dos obras distintas o un consenso declarado. Con Ollama la explicación son las propias afirmaciones citadas, sin
 redacción añadida: los modelos pequeños tienden a completarla con lo que saben.
 
+El dato lleva siempre qué mide. Si no es exactamente lo preguntado (la edad de unos fósiles cuando se pregunta por Adán), se avisa antes
+de mostrarlo; que lo sea o no lo decide el modelo.
+
 Si no hay dato, dice «Sin dato exacto» y explica por qué. No se comprueba de forma automática que la explicación interprete bien la
 fuente: por eso siempre muestra sus referencias.

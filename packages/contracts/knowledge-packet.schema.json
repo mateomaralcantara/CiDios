@@ -47,6 +47,16 @@
           "title": "Datum",
           "type": "string"
         },
+        "measures": {
+          "default": "",
+          "title": "Measures",
+          "type": "string"
+        },
+        "exact": {
+          "default": true,
+          "title": "Exact",
+          "type": "boolean"
+        },
         "explanation": {
           "default": "",
           "title": "Explanation",

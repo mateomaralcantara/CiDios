@@ -72,6 +72,15 @@ def test_answer_keeps_the_exact_datum_with_its_claim():
     assert compose(science(claims=["A1", "A3"]), two, "m")[0].science.certainty == "high"
 
 
+def test_a_nearby_datum_is_not_passed_off_as_the_answer():
+    """A «¿cuánto hace que vivió Adán?» un modelo respondía «233 mil años», la edad de unos fósiles."""
+    omo = {"A1": claim("c1", "empirical_fact", "Fósiles de Omo.", "we obtain a new minimum age for the Omo fossils of 233 ± 22 kyr")}
+    data = science(datum="233 mil años", measures="edad mínima de los fósiles de Homo sapiens", exact=False)
+    p = compose(data, omo, "m")[0].science
+    assert p.datum == "233 mil años" and p.exact is False and p.measures.startswith("edad mínima")
+    assert compose(science(datum="No se especifica"), CLAIMS, "m")[0].science.datum == ""
+
+
 def test_a_hypothesis_is_never_presented_as_settled():
     hyp = {"A1": claim("c1", "scientific_hypothesis", "x", QUOTE)}
     assert compose(science(), hyp, "m")[0].science.certainty == "low"
