@@ -11,6 +11,17 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#7c2d12", width: "device-width", initialScale: 1 };
 
+const REGISTER_SW = `if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}`;
+// En desarrollo los archivos cambian sin cambiar de nombre: la caché dejaría el navegador en una versión antigua.
+// Se retira la que hubiera y se recarga una sola vez.
+const CLEAR_SW = `if('serviceWorker' in navigator){(async()=>{
+  const regs=await navigator.serviceWorker.getRegistrations();
+  const old=(await caches.keys()).filter(k=>k.startsWith('cdd-shell-'));
+  if(!regs.length&&!old.length)return;
+  await Promise.all([...regs.map(r=>r.unregister()),...old.map(k=>caches.delete(k))]);
+  if(navigator.serviceWorker.controller)location.reload();
+})().catch(()=>{})}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es">
@@ -23,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             Ciencia y Dios · HARNESS SUPRA · Evidence Engine · Experience OS — Principio: la evidencia antes que la conclusión.
           </footer>
         </AuthProvider>
-        <script dangerouslySetInnerHTML={{ __html: `if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}` }} />
+        <script dangerouslySetInnerHTML={{ __html: process.env.NODE_ENV === "production" ? REGISTER_SW : CLEAR_SW }} />
       </body>
     </html>
   );
