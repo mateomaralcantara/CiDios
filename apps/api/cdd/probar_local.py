@@ -50,13 +50,9 @@ def quick_engine() -> str:
     from .providers import ollama
     s = get_settings()
     backup = "Gemini" if s.gemini_api_key and s.ollama_fallback_gemini else "ningún modelo"
-    try:
-        name = ollama.model_name()
-        names = [m.get("name", "") for m in ollama.installed()]
-    except ollama.OllamaError as e:
-        return f"{backup}. {e}"
-    if name not in names and f"{name}:latest" not in names:
-        return f"{backup}. El modelo «{name}» no está descargado: ollama pull {name}"
+    name, reason = ollama.status()
+    if name is None:
+        return f"{backup}. {reason}"
     return f"Ollama, {name} (en tu PC, sin coste)"
 
 

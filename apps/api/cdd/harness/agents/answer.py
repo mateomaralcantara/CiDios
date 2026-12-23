@@ -150,7 +150,7 @@ def direct_answer(ctx: AgentContext) -> dict[str, Any]:
 
     def warn(message: str) -> None:
         ctx.log(f"Respuesta directa: {message}", level="warning")
-    for client in llm.clients(deep, warn):
+    for client in llm.clients(deep, warn, ctx.task_input.get("engine")):
         chosen = claims[:MAX_CLAIMS]
         while len(chosen) > 1 and len(SYSTEM) + len(_prompt(question, chosen)[0]) > client.max_prompt_chars():
             chosen = chosen[: len(chosen) * 3 // 4]

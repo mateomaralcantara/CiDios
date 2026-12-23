@@ -178,6 +178,17 @@ def library_search(q: str = Query(min_length=2, max_length=500), mode: Literal["
 
 
 # ------------------------------------------------------------------ investigaciones y HARNESS
+@router.get("/engines")
+def engines(p: Principal = Depends(require_user)) -> dict[str, Any]:
+    """Modelos que se pueden elegir ahora mismo para una investigación, y por qué no los que faltan."""
+    from ..providers import ollama
+    s = get_settings()
+    model, reason = ollama.status()
+    return {"ollama": {"enabled": ollama.enabled(), "model": model, "reason": reason},
+            "gemini": {"enabled": True, "model": s.gemini_model if s.gemini_api_key else None,
+                       "reason": None if s.gemini_api_key else "Falta la clave de Gemini."}}
+
+
 class InvestigationIn(BaseModel):
     prompt: str = Field(min_length=10, max_length=4000)
     preferences: dict[str, Any] = {}

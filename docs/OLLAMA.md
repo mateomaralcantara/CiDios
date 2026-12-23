@@ -7,6 +7,9 @@
 | Rápida | Ollama, si está configurado; si falla o no logra ninguna cita válida, Gemini | 0 con Ollama |
 | Profunda | Gemini siempre | según tokens |
 
+En «Investigar» se puede elegir el motor de una rápida. La elección es estricta: con Ollama elegido no se gasta en Gemini aunque falle. Desde
+la API, sin `preferences.engine`, se aplica la tabla.
+
 Ollama se ejecuta en el mismo ordenador que la API. En Render no está disponible: allí `CDD_OLLAMA_MODEL` se deja vacío y la rápida usa Gemini.
 
 | Variable | Por defecto | Para qué |

@@ -90,9 +90,10 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
     planner_error = None
     errors: list[str] = []
     queries: list[str] = []
-    if llm.configured():
+    engine = ctx.task_input.get("engine")
+    if llm.configured(engine=engine):
         ctx.tool("llm.generate")
-        for client in llm.clients(False, errors.append):
+        for client in llm.clients(False, errors.append, engine):
             try:
                 queries, used = plan_queries(question, topic, client)
                 usage += used

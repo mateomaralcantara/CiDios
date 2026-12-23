@@ -293,6 +293,37 @@ def test_model_that_always_thinks_is_handled(local, monkeypatch):
         ollama.OllamaClient("otro:7b").generate_json("s", "p", {"type": "OBJECT"})
 
 
+def test_the_person_can_choose_the_engine(local, user, monkeypatch):
+    monkeypatch.setattr(local, "gemini_api_key", "k")
+    state, packet, _, _ = run(user, {"engine": "gemini"})
+    assert state == "READY" and "ollama" not in State.seen and packet["answer"]["model"] == "gemini-prueba"
+    State.seen = []
+    state, packet, _, _ = run(user, {"engine": "ollama"})
+    assert state == "READY" and "gemini" not in State.seen and packet["answer"]["model"] == "qwen3:8b"
+
+
+def test_choosing_ollama_never_spends_on_gemini(local, user, monkeypatch):
+    monkeypatch.setattr(local, "gemini_api_key", "k")
+    State.ollama_mode = "down"
+    _, _, ledger, plan = run(user, {"engine": "ollama"})
+    assert "gemini" not in State.seen and not ledger and "Ollama no responde" in plan["extract"]["llm_error"]
+
+
+def test_available_engines_are_reported_with_the_reason(local, user):
+    from fastapi.testclient import TestClient
+
+    from cdd.auth import issue_dev_token
+    from cdd.main import app
+    client = TestClient(app)
+    h = {"Authorization": f"Bearer {issue_dev_token(user.user_id, user.claims["email"])}"}
+    e = client.get("/v1/engines", headers=h).json()
+    assert e["ollama"]["model"] == "qwen3:8b" and e["gemini"]["model"] is None and "clave" in e["gemini"]["reason"]
+    State.ollama_mode = "down"
+    e = client.get("/v1/engines", headers=h).json()
+    assert e["ollama"]["model"] is None and "no responde" in e["ollama"]["reason"]
+    assert client.get("/v1/engines").status_code == 401
+
+
 def test_deep_never_uses_the_local_model(local, monkeypatch):
     assert not llm.configured(deep=True) and llm.label(True)["provider"] == "none"
     monkeypatch.setattr(local, "gemini_api_key", "k")

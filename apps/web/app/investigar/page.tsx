@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, formatDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -17,6 +17,9 @@ const STATE_LABEL: Record<string, string> = {
   PAUSED: "En pausa", AWAITING_APPROVAL: "Esperando aprobación", BUDGET_EXHAUSTED: "Detenida",
 };
 
+interface Engine { enabled: boolean; model: string | null; reason: string | null }
+type EngineId = "ollama" | "gemini";
+
 interface Inv { id: string; prompt: string; status: string; created_at: string; run_id: string; state: string; spent_usd: string; search_mode?: string; result: { experience_id?: string } }
 
 export default function Investigar() {
@@ -26,10 +29,17 @@ export default function Investigar() {
   const [modality, setModality] = useState("");
   const [level, setLevel] = useState("general");
   const [mode, setMode] = useState<"quick" | "deep" | null>(null);
+  const [engines, setEngines] = useState<Record<EngineId, Engine> | null>(null);
+  const [chosen, setChosen] = useState<EngineId | null>(null);
   const [list, setList] = useState<Inv[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (session) api<Inv[]>("/v1/investigations", { token: session.token }).then(setList).catch(() => null); }, [session]);
+  const loadEngines = useCallback(() => { if (session) api<Record<EngineId, Engine>>("/v1/engines", { token: session.token }).then(setEngines).catch(() => null); }, [session]);
+  useEffect(() => { loadEngines(); }, [loadEngines]);
+  const usable = (id: EngineId) => !!engines?.[id].model && !(id === "ollama" && mode === "deep");
+  // La profunda solo funciona con Gemini; en la rápida se propone Ollama, que no cuesta
+  const engine = chosen && usable(chosen) ? chosen : (["ollama", "gemini"] as const).find(usable) ?? null;
   if (ready && !session) return <p className="ui">Necesitas <Link className="underline" href="/entrar">entrar</Link> para investigar.</p>;
   return (
     <div>
@@ -40,6 +50,7 @@ export default function Investigar() {
         try {
           const prefs: Record<string, string> = { level };
           if (modality) prefs.modality = modality;
+          if (engine && mode === "quick") prefs.engine = engine;
           if (mode === "deep") { prefs.search_mode = "deep"; if (!modality) prefs.modality = "timeline"; }
           const r = await api<{ run_id: string; reused: boolean }>("/v1/investigations", { token: session!.token, body: { prompt, preferences: prefs } });
           router.push(`/ejecuciones/${r.run_id}${r.reused ? "?reutilizada=1" : ""}`);
@@ -54,13 +65,25 @@ export default function Investigar() {
         </div>
         <fieldset className="grid gap-3 text-sm sm:grid-cols-2">
           <legend className="mb-2 font-semibold">Profundidad (elige una)</legend>
-          {([["quick", "Rápida", "El dato exacto y unas pocas obras clave. En tu PC usa Ollama, sin coste."],
-            ["deep", "Profunda", "Usa Gemini. Divide la pregunta, busca en todo el catálogo, lee cientos de obras y compone una cronología extensa. Tarda varios minutos."]] as const).map(([v, t, desc]) => (
+          {([["quick", "Rápida", "El dato exacto y unas pocas obras clave."],
+            ["deep", "Profunda", "Divide la pregunta, busca en todo el catálogo, lee cientos de obras y compone una cronología extensa. Tarda varios minutos."]] as const).map(([v, t, desc]) => (
             <label key={v} className={`card cursor-pointer p-3 ${mode === v ? "ring-2 ring-amber-500" : ""}`}>
               <input type="radio" name="mode" value={v} required checked={mode === v} onChange={() => setMode(v)} data-testid={`mode-${v}`} className="mr-2" />
               <strong>{t}</strong><span className="muted mt-1 block text-xs">{desc}</span>
             </label>))}
         </fieldset>
+        {engines && (
+          <fieldset className="grid gap-3 text-sm sm:grid-cols-2" data-testid="engines">
+            <legend className="mb-2 font-semibold">Motor de IA (quién lee las obras)</legend>
+            {([["ollama", "Ollama", "En tu PC, sin coste. Si no lo consigue, no pasa a Gemini."],
+              ["gemini", "Gemini", "En internet, más capaz. Tiene coste."]] as const).filter(([id]) => engines[id].enabled).map(([id, t, desc]) => (
+              <label key={id} className={`card p-3 ${usable(id) ? "cursor-pointer" : "opacity-60"} ${engine === id ? "ring-2 ring-amber-500" : ""}`}>
+                <input type="radio" name="engine" value={id} disabled={!usable(id)} checked={engine === id} onChange={() => setChosen(id)} data-testid={`engine-${id}`} className="mr-2" />
+                <strong>{t}</strong>{engines[id].model && <span className="muted"> · {engines[id].model}</span>}
+                <span className="muted mt-1 block text-xs">{engines[id].reason ?? (id === "ollama" && mode === "deep" ? "La investigación profunda solo funciona con Gemini." : desc)}</span>
+              </label>))}
+            {engines.ollama.enabled && !engines.ollama.model && <button type="button" className="text-left text-xs underline" onClick={loadEngines}>Volver a comprobar Ollama</button>}
+          </fieldset>)}
         <div className="flex flex-wrap gap-3 text-sm">
           <label>Formato <select className="input mt-1 w-auto" value={modality} onChange={(e) => setModality(e.target.value)}>
             <option value="">{mode === "deep" ? "Línea de tiempo extensa" : "Detectar de la consulta"}</option><option value="article">Artículo enciclopédico</option>

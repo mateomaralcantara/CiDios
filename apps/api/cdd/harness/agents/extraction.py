@@ -258,7 +258,7 @@ def area_specialist(ctx: AgentContext) -> dict[str, Any]:
     spent: list[dict] = []
     errors: list[str] = []
     best: dict[str, Any] | None = None
-    for client in llm.clients(False, errors.append):
+    for client in llm.clients(False, errors.append, ctx.task_input.get("engine")):
         local = client.provider == "ollama"
         chosen = rows[: s.ollama_max_chunks if local else s.llm_max_chunks]
         room = client.max_prompt_chars() - len(SYSTEM) - 1500

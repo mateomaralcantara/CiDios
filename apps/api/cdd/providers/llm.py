@@ -1,6 +1,7 @@
 """Qué modelo atiende cada investigación: la rápida, el modelo local (Ollama); la profunda, Gemini.
 
-Si el modelo local falla o no consigue nada útil, la rápida recurre a Gemini cuando hay clave y CDD_OLLAMA_FALLBACK_GEMINI lo permite.
+La persona puede elegir el motor de una rápida («ollama» o «gemini»): entonces se usa solo ese, sin pasar al otro.
+Si no elige y el modelo local falla o no consigue nada útil, la rápida recurre a Gemini cuando hay clave y CDD_OLLAMA_FALLBACK_GEMINI lo permite.
 """
 from __future__ import annotations
 
@@ -14,27 +15,39 @@ LLMError = gemini.GeminiError
 LLMResult = gemini.LLMResult
 
 
-def configured(deep: bool = False) -> bool:
-    return gemini.configured() or (not deep and ollama.enabled())
+ENGINES = ("ollama", "gemini")
 
 
-def clients(deep: bool, on_error: Callable[[str], None]) -> Iterator[Any]:
+def _allowed(deep: bool, engine: str | None) -> tuple[bool, bool]:
+    """(se puede usar Ollama, se puede usar Gemini)"""
+    if deep:
+        return False, gemini.configured()
+    return ollama.enabled() and engine != "gemini", gemini.configured() and engine != "ollama"
+
+
+def configured(deep: bool = False, engine: str | None = None) -> bool:
+    return any(_allowed(deep, engine))
+
+
+def clients(deep: bool, on_error: Callable[[str], None], engine: str | None = None) -> Iterator[Any]:
     """Clientes por orden de preferencia. Quien los usa pasa al siguiente si el anterior no resuelve la tarea."""
-    if not deep and ollama.enabled():
+    use_ollama, use_gemini = _allowed(deep, engine)
+    if use_ollama:
         try:
             yield ollama.OllamaClient()
         except LLMError as e:
             on_error(str(e))
         if not get_settings().ollama_fallback_gemini:
             return
-    if gemini.configured():
+    if use_gemini:
         yield gemini.GeminiClient()
 
 
-def label(deep: bool = False) -> dict[str, Any]:
+def label(deep: bool = False, engine: str | None = None) -> dict[str, Any]:
     s = get_settings()
-    if not deep and ollama.enabled():
+    use_ollama, use_gemini = _allowed(deep, engine)
+    if use_ollama:
         return {"provider": "ollama", "model": s.ollama_model}
-    if gemini.configured():
+    if use_gemini:
         return {"provider": "gemini", "model": s.gemini_model}
     return {"provider": "none", "model": None}

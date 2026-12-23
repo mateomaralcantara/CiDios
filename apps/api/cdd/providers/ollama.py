@@ -61,6 +61,20 @@ def model_name() -> str:
     return name
 
 
+def status() -> tuple[str | None, str | None]:
+    """(modelo listo para usarse, None) o (None, motivo por el que no se puede)."""
+    if not enabled():
+        return None, "Ollama no está activado aquí."
+    try:
+        name = model_name()
+        names = [m.get("name", "") for m in installed()]
+    except OllamaError as e:
+        return None, str(e)
+    if name not in names and f"{name}:latest" not in names:
+        return None, f"El modelo «{name}» no está descargado: ollama pull {name}"
+    return name, None
+
+
 def json_schema(schema: Any) -> Any:
     """Del formato de Gemini (tipos en mayúsculas, «nullable») al JSON Schema estándar que entiende Ollama."""
     if isinstance(schema, list):
