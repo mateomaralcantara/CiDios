@@ -25,6 +25,7 @@ await page.goto(`${WEB}/entrar`);
 await page.getByTestId("dev-user").click();
 await page.waitForURL("**/investigar");
 await page.getByTestId("prompt").fill(PROMPT);
+await page.getByTestId("mode-quick").check();
 await page.getByTestId("launch").click();
 await page.waitForURL("**/ejecuciones/**");
 const runId = page.url().split("/ejecuciones/")[1].split("?")[0];
@@ -79,7 +80,7 @@ await page.screenshot({ path: `${SHOTS}/4-mision.png`, fullPage: true });
 
 // 4. Progreso persistente tras recargar
 await page.reload();
-await page.getByTestId("progress").waitFor();
+await page.getByTestId("progress").filter({ hasText: "misiones" }).waitFor();
 const prog = await page.getByTestId("progress").innerText();
 check("El progreso se guarda", prog.includes("1/5") && await page.getByTestId("stage-1").isEnabled(), prog);
 

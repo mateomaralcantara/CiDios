@@ -210,7 +210,7 @@ export default function ExperiencePage() {
         <button className="btn" onClick={() => download("json")}>Exportar (JSON)</button>
         {exportErr && <span role="alert" className="text-sm text-rose-700 dark:text-rose-400">{exportErr}</span>}
         {gamified && (
-          <span className="text-sm" data-testid="progress">Progreso: {progress?.completed_missions.length ?? 0}/{totalMissions} misiones · {progress?.score ?? 0} puntos
+          <span className="text-sm" data-testid="progress">{token && !progress ? "Cargando tu progreso…" : `Progreso: ${progress?.completed_missions.length ?? 0}/${totalMissions} misiones · ${progress?.score ?? 0} puntos`}
             {!session && <> · <Link className="underline" href="/entrar">entra</Link> para guardar tu progreso</>}</span>)}
       </div>
       <ul className="ui muted mt-3 list-disc pl-5 text-xs">{spec.notices.map((n) => <li key={n}>{n}</li>)}</ul>

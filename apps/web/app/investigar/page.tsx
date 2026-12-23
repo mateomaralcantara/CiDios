@@ -5,7 +5,12 @@ import { useEffect, useState } from "react";
 import { api, formatDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
-const EXAMPLE = "Investiga la historia de la transmisión de los textos bíblicos desde sus testimonios antiguos hasta las ediciones modernas. Muéstrame las evidencias arqueológicas y textuales, las posiciones académicas relevantes, las dataciones conocidas y las incertidumbres. Convierte la investigación en una línea de tiempo ilustrada y gamificada, con mapas, fuentes consultables, misiones pedagógicas, preguntas interactivas y narración opcional";
+// Solo rellenan el cuadro: nunca lanzan nada
+const EXAMPLES = [
+  "¿Cómo se ha respondido al problema del mal y del sufrimiento a lo largo de la historia?",
+  "¿Qué relación han tenido la ciencia y la fe desde la Antigüedad hasta hoy?",
+  "¿Cómo se transmitieron los textos bíblicos desde sus testimonios más antiguos?",
+];
 
 const STATE_LABEL: Record<string, string> = {
   READY: "Lista", PUBLISHED: "Publicada", FAILED: "No completada", CANCELLED: "Cancelada", PARTIAL: "Sin evidencia",
@@ -17,10 +22,10 @@ interface Inv { id: string; prompt: string; status: string; created_at: string; 
 export default function Investigar() {
   const { session, ready } = useAuth();
   const router = useRouter();
-  const [prompt, setPrompt] = useState(EXAMPLE);
+  const [prompt, setPrompt] = useState("");
   const [modality, setModality] = useState("");
   const [level, setLevel] = useState("general");
-  const [mode, setMode] = useState<"quick" | "deep">("quick");
+  const [mode, setMode] = useState<"quick" | "deep" | null>(null);
   const [list, setList] = useState<Inv[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,13 +46,18 @@ export default function Investigar() {
         } catch (er) { setErr((er as Error).message); setBusy(false); }
       }}>
         <label className="block text-sm font-semibold" htmlFor="prompt">Pregunta o encargo</label>
-        <textarea id="prompt" data-testid="prompt" className="input min-h-40" value={prompt} onChange={(e) => setPrompt(e.target.value)} minLength={10} maxLength={4000} required />
+        <textarea id="prompt" data-testid="prompt" className="input min-h-40" value={prompt} onChange={(e) => setPrompt(e.target.value)} minLength={10} maxLength={4000} required
+          placeholder="Escribe aquí lo que tú quieres investigar" />
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="muted">O parte de un ejemplo:</span>
+          {EXAMPLES.map((x) => <button key={x} type="button" className="chip cursor-pointer bg-stone-100 text-left dark:bg-stone-800" onClick={() => setPrompt(x)}>{x}</button>)}
+        </div>
         <fieldset className="grid gap-3 text-sm sm:grid-cols-2">
-          <legend className="mb-2 font-semibold">Profundidad</legend>
+          <legend className="mb-2 font-semibold">Profundidad (elige una)</legend>
           {([["quick", "Rápida", "Unas pocas obras clave. Para una primera respuesta."],
             ["deep", "Profunda", "Divide la pregunta, busca en todo el catálogo, lee cientos de obras y compone una cronología extensa. Tarda varios minutos."]] as const).map(([v, t, desc]) => (
             <label key={v} className={`card cursor-pointer p-3 ${mode === v ? "ring-2 ring-amber-500" : ""}`}>
-              <input type="radio" name="mode" value={v} checked={mode === v} onChange={() => setMode(v)} data-testid={`mode-${v}`} className="mr-2" />
+              <input type="radio" name="mode" value={v} required checked={mode === v} onChange={() => setMode(v)} data-testid={`mode-${v}`} className="mr-2" />
               <strong>{t}</strong><span className="muted mt-1 block text-xs">{desc}</span>
             </label>))}
         </fieldset>
