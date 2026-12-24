@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { Avatar } from "@/components/Avatar";
 import { api } from "@/lib/api";
 
 interface Skill { code: string; name: string; kind: string; rules: string[] }
@@ -10,8 +11,8 @@ const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 function Card({ a }: { a: Agent }) {
   return (
     <li className={`card p-5 text-left ${a.working ? "" : "opacity-70"}`} data-testid={`agent-${a.code}`}>
-      <p className="text-2xl font-bold">{a.name}</p>
-      <p className="ui accent text-sm font-semibold">{a.role}</p>
+      <div className="flex items-center gap-3"><Avatar code={a.code} size={64} title={a.name} />
+        <div><p className="text-2xl font-bold">{a.name}</p><p className="ui accent text-sm font-semibold">{a.role}</p></div></div>
       <p className="mt-2">{a.mission}</p>
       <details className="ui mt-3 text-sm">
         <summary className="cursor-pointer">{a.skills.length ? `Skills: ${a.skills.map((s) => s.name).join(", ")}` : "Reglas de trabajo"}</summary>

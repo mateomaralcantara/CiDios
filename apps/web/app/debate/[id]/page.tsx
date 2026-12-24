@@ -1,14 +1,17 @@
 "use client";
-// Sala de debate. Cada turno es una llamada: así se puede parar o intervenir entre uno y otro.
+// Sala de debate. La persona modera: invita, pregunta y da la palabra. Cada turno es una llamada y nadie habla sin él.
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Avatar, colorOf } from "@/components/Avatar";
 import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { Debate } from "@/lib/debate";
+import { chime } from "@/lib/chime";
+import type { Debate, DebateMessage, Debater, Member } from "@/lib/debate";
 
-const COLORS = ["#0ea5e9", "#f59e0b", "#10b981", "#d946ef", "#f43f5e", "#6366f1"];
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const SOUND_KEY = "cdd-campanita";
+const ORDINAL = ["Primera", "Segunda", "Tercera", "Cuarta", "Quinta", "Sexta", "Séptima", "Octava"];
+const hands = (d: Debate) => d.members.flatMap((m) => (m.hand?.kind === "cited" ? [`${m.code}:${m.hand.by.join(",")}`] : []));
 
 export default function Room() {
   const { id } = useParams<{ id: string }>();
@@ -16,94 +19,150 @@ export default function Room() {
   const token = session?.token;
   const [d, setD] = useState<Debate | null>(null);
   const [text, setText] = useState("");
+  const [to, setTo] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const [left, setLeft] = useState(0);             // turnos que quedan de la ronda en curso
-  const [closing, setClosing] = useState(false);
-  const running = useRef(false);
-  const stop = useRef(false);
+  const [talking, setTalking] = useState<string | null>(null);      // a quién se le ha dado la palabra
+  const [sound, setSound] = useState(true);
+  const [people, setPeople] = useState<Debater[] | null>(null);       // la lista para invitar, si está abierta
+  const heard = useRef<Set<string> | null>(null);
+  const soundOn = useRef(true);
   const end = useRef<HTMLDivElement>(null);
-  const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; stop.current = true; }; }, []);
+  useEffect(() => { const on = window.localStorage.getItem(SOUND_KEY) !== "no"; setSound(on); soundOn.current = on; }, []);
 
-  /** La ronda: habla uno tras otro hasta agotar los turnos, o hasta que se pulse Parar. */
-  const round = useCallback(async (turns: number) => {
-    if (running.current || !token) return;
-    running.current = true; stop.current = false; setErr(null);
-    try {
-      for (let i = turns; i > 0 && !stop.current; i--) {
-        setLeft(i);
-        const next = await api<Debate>(`/v1/debates/${id}/turn`, { token, method: "POST" });
-        if (alive.current) setD(next);
-        if (!next.turns_left) break;
-      }
-    } catch (e) { if (alive.current) setErr((e as Error).message); } finally { running.current = false; if (alive.current) setLeft(0); }
-  }, [id, token]);
-
+  /** Toda novedad pasa por aquí: si alguien levanta la mano porque le han citado, suena la campanita. */
+  const update = useCallback((next: Debate) => {
+    const now = hands(next);
+    if (heard.current && soundOn.current && now.some((h) => !heard.current!.has(h))) chime();
+    heard.current = new Set(now);
+    setD(next);
+  }, []);
+  useEffect(() => { if (token) api<Debate>(`/v1/debates/${id}`, { token }).then(update).catch((e) => setErr(e.message)); }, [id, token, update]);
+  // La cabecera del sitio es fija y cambia de alto: la mesa se queda justo debajo
+  const [top, setTop] = useState(12);
   useEffect(() => {
-    if (!token) return;
-    api<Debate>(`/v1/debates/${id}`, { token }).then((x) => {
-      setD(x);
-      // Solo se arranca solo al venir de crearlo; volver a abrirlo no gasta nada
-      if (new URLSearchParams(window.location.search).has("empezar") && x.messages.length === 0) {
-        window.history.replaceState(window.history.state, "", window.location.pathname);
-        void round(x.members.length);
-      }
-    }).catch((e) => setErr(e.message));
-  }, [id, token, round]);
+    const header = document.querySelector("header");
+    if (!header) return;
+    const watch = new ResizeObserver(() => setTop(header.offsetHeight + 12));
+    watch.observe(header);
+    return () => watch.disconnect();
+  }, []);
   const count = d?.messages.length ?? 0;
-  useEffect(() => { if (count > 1) end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [count]);
+  useEffect(() => { if (count > 0 || talking) end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [count, talking]);
 
   if (ready && !session) return <p className="ui">Necesitas <Link className="underline" href="/entrar">entrar</Link>.</p>;
   if (!d) return <p className="ui muted">{err ?? "Cargando…"}</p>;
-  const color = (code: string) => COLORS[d.members.findIndex((m) => m.code === code)] ?? "var(--accent)";
-  const talking = left > 0 || closing;
-  const spoken = d.messages.filter((m) => m.kind === "turn").length;
+
+  const act = async (who: string, job: () => Promise<Debate>) => {
+    setErr(null); setTalking(who);
+    try { update(await job()); } catch (e) { setErr(e instanceof ApiError ? e.message : "No se pudo completar."); } finally { setTalking(null); }
+  };
+  const give = (code: string) => act(code, () => api<Debate>(`/v1/debates/${id}/turn`, { token, body: { speaker: code } }));
+  const close = () => act("council_chair", () => api<Debate>(`/v1/debates/${id}/close`, { token, method: "POST" }));
   const send = async () => {
     const body = text.trim();
     if (!body) return;
     setErr(null); setText("");
-    try {
-      setD(await api<Debate>(`/v1/debates/${id}/messages`, { token, body: { text: body } }));
-      if (!running.current) void round(Math.min(2, d.members.length));
-    } catch (e) { setText(body); setErr((e as Error).message); }
+    try { update(await api<Debate>(`/v1/debates/${id}/messages`, { token, body: { text: body, to } })); setTo([]); } catch (e) { setText(body); setErr((e as Error).message); }
   };
-  const close = async () => {
-    setErr(null); stop.current = true; setClosing(true);
-    try {
-      while (running.current) await pause(300);      // quien está hablando termina su frase
-      setD(await api<Debate>(`/v1/debates/${id}/close`, { token, method: "POST" }));
-    } catch (e) { setErr(e instanceof ApiError ? e.message : "No se pudo cerrar el debate."); } finally { setClosing(false); }
+  const reseat = async (seats: string[]) => {
+    setErr(null);
+    try { update(await api<Debate>(`/v1/debates/${id}/seats`, { token, method: "PUT", body: { seats } })); setPeople(null); } catch (e) { setErr((e as Error).message); }
   };
+  const invite = () => (people ? setPeople(null) : void api<Debater[]>("/v1/debates/participants", { token }).then(setPeople).catch((e) => setErr(e.message)));
+  const toggleSound = () => { const on = !sound; setSound(on); soundOn.current = on; window.localStorage.setItem(SOUND_KEY, on ? "si" : "no"); if (on) chime(); };
+
+  const open = d.status === "open";
+  const spoken = d.messages.filter((m) => m.kind === "turn").length;
+  const seated = d.members.map((m) => m.code);
+  const nth = new Map<number, number>();
+  const seen: Record<string, number> = {};
+  d.messages.forEach((m) => { if (m.kind === "turn") { const n = (seen[m.author] ?? 0) + 1; seen[m.author] = n; nth.set(m.id, n); } });
+
   return (
-    <div className="ui mx-auto max-w-4xl text-left">
+    <div className="ui text-left">
       <p className="text-sm"><Link className="underline" href="/debate">← ChatDe</Link></p>
-      <h1 className="mt-2 text-3xl font-bold" style={{ fontFamily: "var(--font-serif)" }}>{d.topic}</h1>
-      <ul className="mt-4 grid gap-2 sm:grid-cols-2" data-testid="members">{d.members.map((m) => (
-        <li key={m.code} className="border-l-4 pl-3 text-sm" style={{ borderColor: color(m.code) }}><strong>{m.name}</strong> <span className="muted">· {m.role}</span>
-          {m.stance && <span className="block">{m.stance}</span>}</li>))}</ul>
-      <p className="muted mt-3 text-sm">{d.facts ? `Disponen de ${d.facts} hechos comprobados` : "No hay hechos comprobados sobre este tema: es un debate de ideas"}
-        {d.run && <> de <Link className="underline" href={`/ejecuciones/${d.run.id}`}>tu investigación</Link></>}. Lo que no lleva fuente es opinión del agente.</p>
-      <ol className="mt-6 space-y-4" aria-live="polite" data-testid="debate-log">{d.messages.map((m) => (
-        <li key={m.id} data-testid={`msg-${m.kind}`} className={`card p-4 ${m.kind === "user" ? "ml-8 sm:ml-24" : ""}`} style={m.kind === "user" ? { background: "var(--accent-soft)" } : { borderLeft: `4px solid ${color(m.author)}` }}>
-          <p className="text-sm font-semibold">{m.name}{m.kind === "closing" && " cierra el debate"}</p>
-          <p className="mt-1 whitespace-pre-line text-base">{m.body}</p>
-          {m.facts.length > 0 ? <details className="mt-2 text-sm"><summary className="muted cursor-pointer">En qué se apoya ({m.facts.length})</summary>
-            <ul className="mt-1 space-y-2">{m.facts.map((f, i) => <li key={i}>{f.statement}{f.quote && <span className="muted"> «{f.quote}»{f.source ? `, ${f.source}` : ""}</span>}</li>)}</ul></details>
-            : m.kind === "turn" && <p className="muted mt-2 text-xs">Opinión, sin fuente</p>}
-        </li>))}</ol>
-      {talking && <p className="muted mt-4 animate-pulse text-sm" role="status">{closing ? "Preparando el cierre…" : "Pensando la respuesta…"}</p>}
-      {err && <p role="alert" className="mt-4 text-sm text-rose-700 dark:text-rose-400">{err}</p>}
-      <div ref={end} className="scroll-mb-56" />
-      <form className="card sticky bottom-3 mt-6 space-y-3 p-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        <label className="sr-only" htmlFor="say">Tu intervención</label>
-        <textarea id="say" data-testid="debate-say" className="input min-h-16" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
-          placeholder={`Interviene. Para preguntar a alguien, di su nombre: ${d.members[0]?.name ?? ""}…`} />
-        <div className="flex flex-wrap gap-2">
-          <button className="btn btn-primary" data-testid="debate-send" disabled={!text.trim() || closing}>Intervenir</button>
-          {left > 0 ? <button type="button" className="btn" onClick={() => { stop.current = true; setLeft(1); }}>Parar tras este turno</button>
-            : d.status === "open" && d.turns_left > 0 && <button type="button" className="btn" data-testid="debate-more" disabled={closing} onClick={() => round(d.members.length)}>{spoken ? "Otra ronda" : "Que empiecen"}</button>}
-          {d.status === "open" && spoken >= 2 && <button type="button" className="btn" data-testid="debate-close" disabled={closing} onClick={close}>Cerrar con conclusiones</button>}
+      <header className="card mt-2 overflow-hidden p-5" style={{ background: "linear-gradient(120deg, var(--card), var(--accent-soft))" }}>
+        <h1 className="text-3xl font-bold" style={{ fontFamily: "var(--font-serif)" }}>{d.topic}</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-3" style={{ justifyContent: "flex-start" }}>
+          <Avatar code="user" size={44} title={d.moderator} /><p className="text-sm"><strong>{d.moderator}</strong> modera</p>
+          <span className="flex -space-x-2" aria-hidden>{d.members.map((m) => <Avatar key={m.code} code={m.code} size={36} badge={false} />)}</span>
         </div>
-      </form>
+        <p className="muted mt-2 text-sm">{d.facts ? `Disponen de ${d.facts} hechos comprobados` : "No hay hechos comprobados sobre este tema: es un debate de ideas"}
+          {d.run && <> de <Link className="underline" href={`/ejecuciones/${d.run.id}`}>tu investigación</Link></>}. Lo que no lleva fuente es opinión del agente.</p>
+      </header>
+
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[19rem_1fr]">
+        <aside className="card p-3 lg:sticky lg:overflow-y-auto" style={{ top, maxHeight: `calc(100vh - ${top + 12}px)` }} aria-label="La mesa">
+          <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">La mesa</h2>
+            <button type="button" className="chip cursor-pointer bg-stone-100 dark:bg-stone-800" aria-pressed={sound} onClick={toggleSound}>{sound ? "🔔 Con sonido" : "🔕 En silencio"}</button></div>
+          <ul className="mt-2 space-y-2" data-testid="members">{d.members.map((m: Member) => (
+            <li key={m.code} data-testid={`member-${m.code}`} className={`rounded-xl border p-2.5 transition ${talking === m.code ? "ring-2 ring-amber-500" : ""}`} style={{ borderColor: "var(--line)" }}>
+              <div className="flex items-center gap-2.5">
+                <span className="relative"><Avatar code={m.code} size={52} title={m.name} className={talking === m.code ? "animate-pulse" : ""} />
+                  {m.hand && open && <span className={`absolute -right-1 -top-1 text-lg ${m.hand.kind === "cited" ? "animate-bounce" : ""}`} aria-hidden>{m.hand.kind === "cited" ? "🔔" : "✋"}</span>}</span>
+                <span className="min-w-0 flex-1 text-sm"><strong className="block">{m.name}</strong><span className="muted block leading-snug">{m.role}</span></span>
+                {d.members.length > 2 && <button type="button" className="muted cursor-pointer px-1 text-lg" aria-label={`Sacar de la mesa a ${m.name}`} title="Sacar de la mesa" onClick={() => reseat(seated.filter((c) => c !== m.code))}>×</button>}
+              </div>
+              {m.stance && <p className="mt-1.5 text-sm italic">«{m.stance}»</p>}
+              {open && m.hand && <p className="accent mt-1 text-xs font-semibold" data-testid={`hand-${m.code}`}>{m.hand.kind === "cited" ? `Pide la palabra: le ha citado ${m.hand.by.join(" y ")}` : "Aún no ha intervenido"}</p>}
+              {open && <button type="button" className={`btn mt-2 w-full text-sm ${m.hand?.kind === "cited" ? "btn-primary" : ""}`} data-testid={`give-${m.code}`} disabled={!!talking || !d.turns_left} onClick={() => give(m.code)}>
+                {talking === m.code ? "Está hablando…" : "Dar la palabra"}</button>}
+            </li>))}</ul>
+          {open && <><button type="button" className="btn mt-3 w-full text-sm" data-testid="invite" onClick={invite}>{people ? "Cerrar la lista" : "Invitar a otro"}</button>
+            {people && <ul className="mt-2 max-h-72 space-y-1 overflow-y-auto">{people.filter((p) => !seated.includes(p.code)).map((p) => (
+              <li key={p.code}><button type="button" className="flex w-full cursor-pointer items-center gap-2 rounded-lg p-1.5 text-left text-sm hover:bg-stone-100 dark:hover:bg-stone-800" data-testid={`invite-${p.code}`} disabled={seated.length >= 12} onClick={() => reseat([...seated, p.code])}>
+                <Avatar code={p.code} size={34} /><span><strong>{p.name}</strong> <span className="muted">· {p.role}</span></span></button></li>))}</ul>}</>}
+        </aside>
+
+        <section className="min-w-0">
+          {!count && <p className="card muted p-6 text-center">La sala está lista. Haz una pregunta o da la palabra a alguien de la mesa. Su primera intervención tendrá al menos {d.first_words} palabras.</p>}
+          <ol className="space-y-4" aria-live="polite" data-testid="debate-log">{d.messages.map((m) => <Message key={m.id} m={m} nth={nth.get(m.id)} minimum={d.first_words} />)}</ol>
+          {talking && <div className="card mt-4 flex items-center gap-3 p-4" role="status" data-testid="typing">
+            <Avatar code={talking} size={52} className="animate-pulse" />
+            <p className="text-sm"><strong>{d.members.find((m) => m.code === talking)?.name ?? "Nous"}</strong> {talking === "council_chair" ? "prepara las conclusiones" : "está preparando su intervención"}
+              <span className="ml-1 inline-flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" style={{ animationDelay: `${i * 150}ms` }} />)}</span></p></div>}
+          {err && <p role="alert" className="mt-4 text-sm text-rose-700 dark:text-rose-400">{err}</p>}
+          <div ref={end} className="scroll-mb-64" />
+          <form className="card sticky bottom-3 mt-4 space-y-2 p-3" style={{ boxShadow: "var(--shadow-lg)" }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Preguntar a" style={{ justifyContent: "flex-start" }}>
+              <span className="muted">Preguntar a:</span>
+              {d.members.map((m) => <button key={m.code} type="button" aria-pressed={to.includes(m.code)} data-testid={`to-${m.code}`} onClick={() => setTo((t) => (t.includes(m.code) ? t.filter((x) => x !== m.code) : [...t, m.code]))}
+                className={`flex cursor-pointer items-center gap-1 rounded-full border py-0.5 pl-0.5 pr-2 ${to.includes(m.code) ? "ring-2 ring-amber-500" : ""}`} style={{ borderColor: "var(--line)" }}>
+                <Avatar code={m.code} size={24} badge={false} />{m.name}</button>)}
+              {!to.length && <span className="muted">toda la mesa</span>}
+            </div>
+            <label className="sr-only" htmlFor="say">Tu intervención</label>
+            <div className="flex items-end gap-2">
+              <textarea id="say" data-testid="debate-say" rows={1} className="input min-h-12 flex-1 [field-sizing:content] max-h-40" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder={`${d.moderator}, pregunta o comenta…`} />
+              <button className="btn btn-primary" data-testid="debate-send" disabled={!text.trim() || !!talking}>Intervenir</button>
+            </div>
+            {open && spoken >= 2 && <button type="button" className="muted cursor-pointer text-sm underline" data-testid="debate-close" disabled={!!talking} onClick={close}>Cerrar el debate con conclusiones</button>}
+          </form>
+        </section>
+      </div>
     </div>);
+}
+
+function Message({ m, nth, minimum }: { m: DebateMessage; nth?: number; minimum: number }) {
+  const mine = m.kind === "user";
+  const color = mine ? "var(--accent)" : colorOf(m.author);
+  return (
+    <li data-testid={`msg-${m.kind}`} className={`flex gap-3 ${mine ? "flex-row-reverse" : ""}`}>
+      <Avatar code={m.author} size={56} title={m.name} className="mt-1 max-sm:h-10 max-sm:w-10" />
+      <article className={`card min-w-0 p-4 sm:p-5 ${mine ? "max-w-[85%]" : "flex-1"}`} style={mine ? { background: "var(--accent-soft)" } : { borderTop: `3px solid ${color}` }}>
+        <header className="flex flex-wrap items-baseline gap-x-2" style={{ justifyContent: "flex-start" }}>
+          <strong className="text-base" style={{ color }}>{m.name}</strong><span className="muted text-xs">{m.role}</span>
+          {nth && <span className="chip bg-stone-100 text-xs dark:bg-stone-800">{ORDINAL[nth - 1] ?? `${nth}.ª`} intervención</span>}
+        </header>
+        {m.reply_to.length > 0 && <p className="muted mt-1 flex flex-wrap items-center gap-1 text-xs" style={{ justifyContent: "flex-start" }}>{mine ? "Pregunta a" : "Responde a"}
+          {m.reply_to.map((r) => <span key={r.code} className="inline-flex items-center gap-1"><Avatar code={r.code} size={20} badge={false} />{r.name}</span>)}</p>}
+        <div className="mt-2 space-y-3 text-base leading-relaxed" style={{ fontFamily: "var(--font-serif)" }}>
+          {m.kind === "closing" ? <p className="whitespace-pre-line">{m.body}</p> : m.body.split(/\n\n+/).map((p, i) => <p key={i}>{p}</p>)}</div>
+        {m.kind === "turn" && <p className="muted mt-3 text-xs" data-testid="words">{m.words.toLocaleString("es")} palabras · {Math.max(1, Math.round(m.words / 200))} min de lectura
+          {nth === 1 && m.words < minimum && ` · quedó por debajo de las ${minimum}: el modelo no dio más`}</p>}
+        {m.facts.length > 0 ? <details className="mt-1 text-sm"><summary className="muted cursor-pointer">En qué se apoya ({m.facts.length})</summary>
+          <ul className="mt-1 space-y-2">{m.facts.map((f, i) => <li key={i}>{f.statement}{f.quote && <span className="muted"> «{f.quote}»{f.source ? `, ${f.source}` : ""}</span>}</li>)}</ul></details>
+          : m.kind === "turn" && <p className="muted text-xs">Opinión, sin fuente</p>}
+      </article>
+    </li>);
 }

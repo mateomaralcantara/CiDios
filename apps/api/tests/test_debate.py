@@ -23,6 +23,7 @@ SEATS = ["biblical_historian", "historian", "methodological_skeptic"]
 class Model:
     prompts: list[str] = []
     fail = False
+    long = False
 
 
 def handler(req: httpx.Request) -> httpx.Response:
@@ -35,6 +36,9 @@ def handler(req: httpx.Request) -> httpx.Response:
     Model.prompts.append(system + prompt)
     if "agree" in body["generationConfig"]["responseSchema"]["properties"]:
         data = {"claims": ["H1"], "agree": ["Las copias se pueden comparar."], "disagree": ["Se perdieron 98765 copias."], "missing": []}
+    elif Model.long:
+        k = len(Model.prompts)
+        data = {"stance": "Con cautela", "claims": [], "text": "\n\n".join(f"Razón {'abcdefgh'[k]}{'abcdefgh'[i]}: " + "conviene comparar las copias con método y paciencia. " * 5 for i in range(5))}
     else:
         data = {"stance": "Se puede confiar con cautela", "claims": ["H1", "H999"], "text": "A mi juicio conviene comparar las copias (H1). Existen 98765 copias perdidas. Eso exige método."}
     return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(data)}]}, "finishReason": "STOP"}],
@@ -46,7 +50,7 @@ def client(monkeypatch):
     s = get_settings()
     monkeypatch.setattr(s, "gemini_api_key", "clave-de-prueba")
     monkeypatch.setattr(net, "TRANSPORT", httpx.MockTransport(handler))
-    Model.prompts, Model.fail = [], False
+    Model.prompts, Model.fail, Model.long = [], False, False
     with TestClient(app) as c:
         yield c
     with service_tx() as conn:      # el gasto simulado no debe contar en otras pruebas
@@ -55,7 +59,7 @@ def client(monkeypatch):
 
 
 def opened(client, h, **extra):
-    r = client.post("/v1/debates", json={"topic": TOPIC, "seats": SEATS, "engine": "gemini", **extra}, headers=h)
+    r = client.post("/v1/debates", json={"topic": TOPIC, "seats": SEATS, "engine": "gemini", "moderator": "Martín", **extra}, headers=h)
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -66,21 +70,31 @@ def test_a_debate_from_opening_to_closing(client):
     assert d["facts"] > 0 and [m["code"] for m in d["members"]] == SEATS
     url = f"/v1/debates/{d['id']}"
     assert client.post(url + "/close", headers=h).status_code == 409           # aún no han debatido
-    for _ in SEATS:
-        d = client.post(url + "/turn", headers=h).json()
-    assert [m["author"] for m in d["messages"]] == SEATS                       # hablan todos antes de repetir
+    assert client.post(url + "/turn", headers=h).status_code == 422             # nadie habla sin que le den la palabra
+    assert client.post(url + "/turn", json={"speaker": "cosmologist"}, headers=h).status_code == 422
+    assert [m["hand"]["kind"] for m in d["members"]] == ["first"] * 3
+    for code in SEATS:
+        d = client.post(url + "/turn", json={"speaker": code}, headers=h).json()
+    assert [m["author"] for m in d["messages"]] == SEATS
     first = d["messages"][0]
     assert first["body"] == "A mi juicio conviene comparar las copias. Eso exige método."     # sin la cifra inventada ni la referencia interna
     assert len(first["facts"]) == 1 and first["facts"][0]["quote"] and d["members"][0]["stance"]
     d = client.post(url + "/messages", json={"text": f"{debate.BY_CODE['historian'].nick}, ¿qué opinas tú?"}, headers=h).json()
-    d = client.post(url + "/turn", headers=h).json()
-    assert d["messages"][-1]["author"] == "historian"                          # contesta a quien se nombra
-    assert "¿qué opinas tú?" in Model.prompts[-1] and "Tu postura desde el principio" in Model.prompts[-1]
+    hands = {m["code"]: m["hand"] for m in d["members"]}
+    assert hands["historian"] == {"kind": "cited", "by": ["Martín"]} and hands["biblical_historian"] is None      # suena la campana de a quien se nombra
+    d = client.post(url + "/turn", json={"speaker": "historian"}, headers=h).json()
+    last = d["messages"][-1]
+    assert last["author"] == "historian" and [x["name"] for x in last["reply_to"]] == ["Martín"]
+    assert "¿qué opinas tú?" in Model.prompts[-1] and "Tu postura desde el principio" in Model.prompts[-1] and "respondes a Martín." in Model.prompts[-1]
+    d = client.post(url + "/turn", json={"speaker": "biblical_historian", "reply_to": ["historian", "methodological_skeptic"]}, headers=h).json()
+    nicks = [debate.BY_CODE[c].nick for c in ("historian", "methodological_skeptic")]
+    assert f"respondes a {nicks[0]} y {nicks[1]}. Dirígete a cada uno por su nombre" in Model.prompts[-1]
+    assert {m["code"]: m["hand"] for m in d["members"]}["historian"]["kind"] == "cited"      # ahora le han contestado
     d = client.post(url + "/close", headers=h).json()
     assert d["status"] == "closed" and "En qué coinciden" in d["messages"][-1]["body"] and "98765" not in d["messages"][-1]["body"]
-    assert float(d["spent_usd"]) > 0 and client.post(url + "/turn", headers=h).status_code == 409
+    assert float(d["spent_usd"]) > 0 and client.post(url + "/turn", json={"speaker": "historian"}, headers=h).status_code == 409
     assert client.post(url + "/messages", json={"text": "Sigamos"}, headers=h).json()["status"] == "open"
-    assert client.get("/v1/debates", headers=h).json()[0]["messages"] == 7
+    assert client.get("/v1/debates", headers=h).json()[0]["messages"] == 8
 
 
 def test_debates_are_private(client):
@@ -88,7 +102,8 @@ def test_debates_are_private(client):
     other = tok(client, "user2")
     url = f"/v1/debates/{d['id']}"
     assert client.get(url, headers=other).status_code == 404
-    assert client.post(url + "/turn", headers=other).status_code == 404
+    assert client.post(url + "/turn", json={"speaker": "historian"}, headers=other).status_code == 404
+    assert client.put(url + "/seats", json={"seats": SEATS}, headers=other).status_code == 404
     assert client.post(url + "/messages", json={"text": "hola"}, headers=other).status_code == 404
     assert client.delete(url, headers=other).status_code == 404
     assert client.get(url).status_code == 401
@@ -102,19 +117,21 @@ def test_limits_and_failures_are_explained(client, monkeypatch):
         assert client.post("/v1/debates", json={"topic": TOPIC, "seats": bad}, headers=h).status_code == 422
     assert client.post("/v1/debates", json={"topic": TOPIC, "run_id": "00000000-0000-4000-8000-000000000009"}, headers=h).status_code == 404
     d = opened(client, h, seats=None)
+    assert client.post("/v1/debates/suggest", json={"topic": TOPIC}, headers=h).json()["seats"] == [m["code"] for m in d["members"]]
     assert len(d["members"]) == 4                                              # sin elegir, se convoca a los del tema
     url = f"/v1/debates/{d['id']}"
     Model.fail = True
-    r = client.post(url + "/turn", headers=h)
+    turn = {"speaker": d["members"][0]["code"]}
+    r = client.post(url + "/turn", json=turn, headers=h)
     assert r.status_code == 503 and r.json()["detail"]
     Model.fail = False
     with service_tx() as conn:
         conn.execute("update public.debates set busy_until = now() + interval '1 minute' where id=%s", (d["id"],))
-    assert client.post(url + "/turn", headers=h).status_code == 409            # no hablan dos a la vez
+    assert client.post(url + "/turn", json=turn, headers=h).status_code == 409   # no hablan dos a la vez
     with service_tx() as conn:
         conn.execute("update public.debates set busy_until = null where id=%s", (d["id"],))
     monkeypatch.setattr(get_settings(), "debate_budget_usd", 0.0)
-    assert "tope de gasto" in client.post(url + "/turn", headers=h).json()["detail"]
+    assert "tope de gasto" in client.post(url + "/turn", json=turn, headers=h).json()["detail"]
     assert client.get(url, headers=h).json()["messages"] == []
 
 
@@ -135,6 +152,36 @@ def test_facts_of_an_investigation_are_dropped_if_the_topic_changes(client, owne
     assert opened(client, h, topic=FINAL_PROMPT[:300], run_id=run_id)["run"]["id"] == run_id
     other = opened(client, h, topic="¿Existe el libre albedrío?", run_id=run_id)
     assert other["run"] is None and other["facts"] == 0
+
+
+def test_the_first_intervention_is_never_short_if_the_model_can_extend_it(client):
+    h = tok(client, "user")
+    d = opened(client, h)
+    url = f"/v1/debates/{d['id']}"
+    Model.long = True
+    d = client.post(url + "/turn", json={"speaker": "historian"}, headers=h).json()
+    first = d["messages"][0]
+    assert first["words"] >= debate.FIRST_WORDS and "\n\n" in first["body"] and len(Model.prompts) == 3
+    assert "600 a 750 palabras" in Model.prompts[0] and "SOLO la continuación" in Model.prompts[1] and "No empieces dirigiéndote a nadie" in Model.prompts[0]
+    Model.prompts.clear()
+    d = client.post(url + "/turn", json={"speaker": "historian"}, headers=h).json()
+    assert len(Model.prompts) == 1 and "Es una réplica" in Model.prompts[0]           # las réplicas no se alargan
+
+
+def test_the_table_changes_between_rounds(client):
+    h = tok(client, "user")
+    d = opened(client, h)
+    url = f"/v1/debates/{d['id']}"
+    r = client.put(url + "/seats", json={"seats": ["historian", "archaeologist"]}, headers=h)
+    assert [m["code"] for m in r.json()["members"]] == ["historian", "archaeologist"]
+    assert client.post(url + "/turn", json={"speaker": "biblical_historian"}, headers=h).status_code == 422
+    for bad in (["historian"], ["historian", "nadie"]):
+        assert client.put(url + "/seats", json={"seats": bad}, headers=h).status_code == 422
+
+
+def test_a_concept_is_not_a_call_to_a_participant():
+    assert debate.named_in("Logos, no estoy de acuerdo.", ["logic_analyst"]) == ["logic_analyst"]
+    assert debate.named_in("Juan habla del Logos y el Logos se hizo carne.", ["logic_analyst"]) == []
 
 
 def test_the_agents_of_a_debate_exist():

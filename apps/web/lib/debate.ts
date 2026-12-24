@@ -1,5 +1,7 @@
 export interface Debater { code: string; name: string; role: string; about: string; field: string }
-export interface DebateMessage { id: number; author: string; name: string; kind: "user" | "turn" | "closing"; body: string; model: string | null; created_at: string;
-  facts: { statement: string; quote: string | null; source: string | null }[] }
-export interface Debate { id: string; topic: string; status: "open" | "closed"; engine: string | null; spent_usd: string; created_at: string; facts: number; turns_left: number;
-  run: { id: string; prompt: string } | null; members: { code: string; name: string; role: string; stance: string }[]; messages: DebateMessage[] }
+export interface Member { code: string; name: string; role: string; stance: string; turns: number; hand: { kind: "first" | "cited"; by: string[] } | null }
+export interface DebateMessage { id: number; author: string; name: string; role: string; kind: "user" | "turn" | "closing"; body: string; model: string | null; created_at: string; words: number;
+  reply_to: { code: string; name: string }[]; facts: { statement: string; quote: string | null; source: string | null }[] }
+export interface Debate { id: string; topic: string; status: "open" | "closed"; engine: string | null; moderator: string; spent_usd: string; created_at: string; facts: number; turns_left: number;
+  first_words: number; run: { id: string; prompt: string } | null; members: Member[]; messages: DebateMessage[] }
+export const NAME_KEY = "cdd-moderador";

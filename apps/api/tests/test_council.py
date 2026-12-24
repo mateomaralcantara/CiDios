@@ -194,7 +194,7 @@ def test_existing_local_database_is_updated_without_losing_data():
         conn.execute("alter table public.agent_definitions drop constraint agent_definitions_number_check")
         conn.execute("alter table public.agent_definitions add constraint agent_definitions_number_check check (number between 1 and 40)")
         conn.execute("insert into public.topics (slug, title, summary, sort_order) values ('mio','Mío','x',99)")
-    assert update_local(url) == ["agent_council", "debates", "harvest"] and update_local(url) == []
+    assert update_local(url) == ["agent_council", "debates", "harvest", "chatde_mesa"] and update_local(url) == []
     with psycopg.connect(url, autocommit=True) as conn:
         from psycopg.rows import dict_row
 

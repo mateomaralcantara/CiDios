@@ -1036,6 +1036,14 @@ create policy harvest_pages_select on public.harvest_pages for select to authent
   using (exists (select 1 from public.harvest_tasks t where t.id = task_id and t.owner_id = auth.uid()));
 comment on table public.harvest_tasks is 'Recolector web: qué sitios recorrer, con qué límites y con qué derecho.';
 
+-- ######## 20261227000014_chatde_mesa ########
+-- ChatDe: la persona modera (con su nombre), la mesa admite hasta 12 y cada intervención dice a quién responde.
+-- Se puede aplicar más de una vez sin efecto.
+alter table public.debates drop constraint if exists debates_seats_check;
+alter table public.debates add constraint debates_seats_check check (cardinality(seats) between 2 and 12);
+alter table public.debates add column if not exists moderator text not null default 'Moderador' check (char_length(moderator) between 1 and 40);
+alter table public.debate_messages add column if not exists reply_to text[] not null default '{}';   -- 'user' o códigos de agentes
+
 -- ######## registro de migraciones (compatible con Supabase CLI) ########
 create schema if not exists supabase_migrations;
 create table if not exists supabase_migrations.schema_migrations (version text not null primary key, statements text[], name text);
@@ -1052,7 +1060,8 @@ insert into supabase_migrations.schema_migrations (version, name) values
   ('20261222000010', 'deep_time'),
   ('20261224000011', 'agent_council'),
   ('20261225000012', 'debates'),
-  ('20261226000013', 'harvest')
+  ('20261226000013', 'harvest'),
+  ('20261227000014', 'chatde_mesa')
 on conflict (version) do nothing;
 
 commit;
