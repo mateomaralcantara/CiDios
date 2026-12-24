@@ -14,6 +14,7 @@ interface Task { task_key: string; agent_code: string; phase: string; depends_on
 interface RunDetail {
   run: { id: string; state: string; previous_state: string | null; budget_usd: string; spent_usd: string; estimated_usd: string; requires_approval: boolean;
     approved_at: string | null; error: string | null; result: { experience_id?: string; claims?: number; excluded?: number; no_evidence?: boolean; message?: string; suggestions?: string[]; cause?: string | null; works?: { id: string; title: string }[] }; created_at: string; owner_id: string };
+  memory?: { run_id: string; prompt: string }[];
   investigation: { prompt: string; intent: Record<string, unknown> };
   tasks: Task[]; costs: { kind: string; agent_code: string | null; provider: string; model: string; amount_usd: string; cache_hit: boolean; note: string; created_at: string }[];
   checkpoints: { task_key: string; state: string; output_sha256: string }[]; state_chain: string[];
@@ -42,16 +43,19 @@ const TECHNICAL = /usd|coste|presupuesto|token|modelo|model|gemini|checkpoint|sh
 const SOURCE_NAME: Record<string, string> = { openalex: "OpenAlex", crossref: "Crossref", europepmc: "Europe PMC", arxiv: "arXiv" };
 
 /** De dónde sale el resultado: qué modelo leyó, qué buscadores se consultaron y cuánto es nuevo. */
-function Origin({ packet }: { packet: KnowledgePacket }) {
+function Origin({ packet, memory }: { packet: KnowledgePacket; memory: { run_id: string; prompt: string }[] }) {
   const l = packet.dimensions?.llm, p = packet.dimensions?.published;
-  const fresh = packet.claims.filter((c) => c.origin === "llm_extracted").length, base = packet.claims.length - fresh;
+  const read = packet.claims.filter((c) => c.origin === "llm_extracted").length, base = packet.claims.length - read;
+  const kept = packet.dimensions?.memory?.claims ?? 0, fresh = read - kept;
   const model = l?.model ?? packet.answer?.model;
   const local = l?.provider ? l.provider === "ollama" : !!model && !model.startsWith("gemini");
   return (
     <ul className="card prose-left mx-auto mt-6 max-w-4xl space-y-1 p-4 text-left text-sm" data-testid="origin">
       <li><strong>Modelo de IA que leyó las obras:</strong> {model ? `${model} (${local ? "Ollama, en tu PC" : "Google Gemini"})` : "ninguno"}{!l?.model && l?.error ? ` · ${l.error}` : ""}</li>
       <li><strong>Dónde se buscó:</strong> {p?.sources.length ? `${p.sources.map((x) => SOURCE_NAME[x] ?? x).join(", ")} · ${p.documents} obras incorporadas` : "solo en tu biblioteca"}</li>
-      <li><strong>De dónde salen los {packet.claims.length} hechos:</strong> {fresh} encontrados para esta pregunta{base > 0 && ` · ${base} de la colección inicial del programa`}</li>
+      <li><strong>De dónde salen los {packet.claims.length} hechos:</strong> {fresh} encontrados para esta pregunta{kept > 0 && ` · ${kept} de tu memoria`}{base > 0 && ` · ${base} de la colección inicial del programa`}</li>
+      {memory.length > 0 && <li data-testid="from-memory"><strong>Investigaciones tuyas que se aprovecharon:</strong>
+        <ul className="list-disc pl-5">{memory.map((m) => <li key={m.run_id}><Link className="underline" href={`/ejecuciones/${m.run_id}`}>{m.prompt.length > 120 ? `${m.prompt.slice(0, 120)}…` : m.prompt}</Link></li>)}</ul></li>}
     </ul>);
 }
 
@@ -198,7 +202,7 @@ export default function RunPage() {
           <AnswerCard packet={exp.knowledge_packet} />
           <h2 className="mt-10 text-3xl">Lo que dicen las fuentes</h2>
           <p className="muted mx-auto mt-1 max-w-2xl text-base">Cada punto es un hecho respaldado por citas literales comprobadas. Toca uno para ver sus fuentes y las posturas que lo discuten.</p>
-          <Origin packet={exp.knowledge_packet} />
+          <Origin packet={exp.knowledge_packet} memory={d.memory ?? []} />
           <Reach packet={exp.knowledge_packet} />
           <div className="mt-6"><Chronosphere packet={exp.knowledge_packet} titles={titles} /></div>
           {exp.knowledge_packet.uncertainties.length > 0 && (

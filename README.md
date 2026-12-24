@@ -22,7 +22,11 @@ powershell -ExecutionPolicy Bypass -File .\probar-local.ps1
 ```
 
 Arranca una base local propia (sin Docker), la API y la web en una sola ventana, con las claves de `apps/api/.env`.
-Ctrl+C lo cierra todo; `-Reiniciar` empieza de cero. Solo el gasto de Gemini es real.
+Ctrl+C lo cierra todo; `-Reiniciar` rehace la base. Solo el gasto de Gemini es real.
+
+**Memoria.** Cada investigación terminada se copia sola en `C:\Users\<tú>\.cienciaydios\memoria`: un archivo `.md` para leerla y otro
+`.json` para recuperarla. Si la base se rehace, se recuperan de ahí; para llevarlas a otro PC, copia esa carpeta. En la web están en
+«Mis investigaciones», con buscador, y las preguntas nuevas aprovechan los hechos ya comprobados que tratan de lo mismo.
 
 Si tienes [Ollama](https://ollama.com) abierto con un modelo descargado (`ollama pull qwen3:8b`), las investigaciones **rápidas** lo
 usan solas, sin coste; las **profundas** usan Gemini. Al arrancar se indica qué modelo atiende cada modo. Para elegir otro modelo,

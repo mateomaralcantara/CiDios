@@ -1,6 +1,6 @@
 # Prueba CIENCIA Y DIOS en tu PC con una base propia, sin tocar la base publica. No necesita Docker.
 # Uso:  powershell -ExecutionPolicy Bypass -File .\probar-local.ps1
-#       (anade -Reiniciar para borrar la base local y empezar de cero)
+#       (anade -Reiniciar para rehacer la base local; las investigaciones guardadas se recuperan)
 param([switch]$Reiniciar, [switch]$SinNavegador)
 $ErrorActionPreference = "Stop"
 $api = Join-Path (Join-Path $PSScriptRoot "apps") "api"

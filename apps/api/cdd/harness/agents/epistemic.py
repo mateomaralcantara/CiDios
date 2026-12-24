@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ...db import service_tx
+from ...evidence.recall import origins
 from ...evidence.service import get_claims, stance_balance, verify_evidence_link
 from ...experience.contracts import (
     Answer,
@@ -54,12 +55,13 @@ def _coverage(claims: list[dict[str, Any]], topic: str | None) -> tuple[dict[str
     return coverage, [k for k in labels if not coverage[k]]
 
 
-def merge_duplicates(claims: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
-    """Lecturas distintas pueden extraer el mismo hecho: se conserva la versión con más evidencia. Las curadas no se tocan."""
+def merge_duplicates(claims: list[dict[str, Any]], run_id: str = "") -> tuple[list[dict[str, Any]], int]:
+    """Lecturas distintas pueden extraer el mismo hecho: se conserva la versión con más evidencia y,
+    a igualdad, la leída en esta investigación (la memoria solo añade lo que falta). Las curadas no se tocan."""
     kept: list[tuple[set[str], dict[str, Any]]] = []
     out = [c for c in claims if (c.get("origin") or "curated") == "curated"]
     drafts = [c for c in claims if c.get("origin") == "llm_extracted"]
-    for c in sorted(drafts, key=lambda c: (-len(c["evidence"]), c["slug"])):
+    for c in sorted(drafts, key=lambda c: (-len(c["evidence"]), not c["slug"].startswith(f"ia-{run_id[:8]}-"), c["slug"])):
         words = {w[:6] for w in _norm(c["statement"])}
         if any(k["date_start"] == c["date_start"] and len(words & w) >= DUPLICATE_SIMILARITY * len(words | w) for w, k in kept):
             continue
@@ -132,7 +134,7 @@ def consensus_analyst(ctx: AgentContext) -> dict[str, Any]:
     if ctx.task_input["mode"] == "analyze":
         ids = _all_claim_ids(ctx)
         with ctx.as_owner() as conn:
-            claims, merged = merge_duplicates(get_claims(conn, ids))
+            claims, merged = merge_duplicates(get_claims(conn, ids), ctx.run_id)
             topic = ctx.task_input.get("topic")
             area = conn.execute("select title, content_status from public.topics where slug = %s", (topic,)).fetchone() if topic else None
         if not claims:
@@ -267,6 +269,8 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
     used_keys = {e.citation_key for c in pclaims for e in c.evidence}
     entries = [BibEntry(**{k: v for k, v in e.items() if k in BibEntry.model_fields}) for e in bib["entries"] if e["key"] in used_keys]
     dims: dict[str, Any] = {"library": {"claims_curated": sum(c.origin == "curated" for c in pclaims)}}
+    with ctx.as_owner() as conn:
+        dims["memory"] = origins(conn, [c.id for c in pclaims], ctx.run_id)
     if "acquire_published" in ctx.deps:
         d1 = ctx.deps["acquire_published"]
         dims["published"] = {"documents": len(d1.get("documents", [])), "sources": d1.get("sources", []),

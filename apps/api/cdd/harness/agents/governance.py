@@ -145,7 +145,10 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
         key = f"acquire_{name}"
         acq_keys.append(key)
         tasks.append({"key": key, "agent": "universal_librarian", "phase": "ACQUIRING", "depends_on": [],
-                      "input": {"queries": qs + ([prompt] if name == groups[0][0] else []), "topic": intent["topic"]},
+                      "input": {"queries": qs + ([prompt] if name == groups[0][0] else []), "topic": intent["topic"],
+                                # Solo una rama consulta la memoria de investigaciones anteriores
+                                **({"question": prompt, "recall_limit": 60 if intent.get("search_mode") == "deep" else 12}
+                                   if name == groups[0][0] else {})},
                       "completion_criteria": "Al menos un fragmento recuperado o ausencia documentada"})
     # Dimensiones 1 (textos publicados) y 2 (expertos) cuando hay repositorios externos habilitados
     s = get_settings()

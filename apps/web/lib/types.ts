@@ -44,6 +44,7 @@ export interface KnowledgePacket {
     claims_with_expert_support_pct?: number; evidence_excluded_retracted?: number; doi_resolved?: number };
   dimensions?: {
     library?: { claims_curated: number };
+    memory?: { claims: number; runs: string[] };
     published?: { documents: number; sources: string[]; queries: string[]; candidates_seen: number;
       mode?: string; catalog_matches?: number | null; full_texts?: number; subquestions?: string[] };
     experts?: { experts: { name: string; h_index: number; institution?: string }[]; documents: number; note?: string | null };

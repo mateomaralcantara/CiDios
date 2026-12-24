@@ -5,6 +5,7 @@ from typing import Any
 
 from ...config import get_settings
 from ...connectors.registry import CONNECTORS
+from ...evidence.recall import recall
 from ...evidence.service import claims_for_chunks
 from ...library.embeddings import _norm
 from ...library.search import search
@@ -65,6 +66,13 @@ def universal_librarian(ctx: AgentContext) -> dict[str, Any]:
             in_topic = claims_in_topic(conn, claim_ids, topic)
             off_topic = len(claim_ids) - len(in_topic)
             claim_ids = in_topic
+        remembered = []
+        if ctx.task_input.get("question"):
+            remembered = recall(conn, owner_id=ctx.owner_id, run_id=ctx.run_id, question=ctx.task_input["question"],
+                                limit=ctx.task_input.get("recall_limit", 12))
+            claim_ids += [c for c in remembered if c not in claim_ids]
+    if remembered:
+        ctx.log(f"Memoria: {len(remembered)} hechos de tus investigaciones anteriores tratan de esta pregunta")
     reports = []
     s = get_settings()
     if s.connectors_enabled and ctx.task_input.get("topic"):

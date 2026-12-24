@@ -17,6 +17,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from .memoria import Memory
 from .paths import repo_root
 
 API_PORT, WEB_PORT, DB_NAME = 8000, 3000, "cdd_local"
@@ -56,21 +57,39 @@ def quick_engine() -> str:
     return f"Ollama, {name} (en tu PC, sin coste)"
 
 
-def prepare_database(server_uri: str, restart: bool) -> None:
+def prepare_database(server_uri: str, restart: bool, folder: Path) -> Memory:
     import psycopg
 
+    from .db import close_pool
     from .dbreset import reset
     with psycopg.connect(server_uri) as conn:
         exists = conn.execute("select 1 from pg_database where datname=%s", (DB_NAME,)).fetchone()
+    memory = Memory(folder)
+    if memory.damaged:
+        print(f"AVISO: archivos de memoria ilegibles (no se tocan): {', '.join(memory.damaged)}")
+    if exists:
+        try:
+            memory.save_new()        # antes de borrar nada, lo que hubiera queda a salvo
+        except Exception as e:  # noqa: BLE001
+            if restart:
+                raise SystemExit(f"No se reinicia la base: antes hay que guardar tus investigaciones y no se pudo ({e}).") from None
+            print(f"AVISO: no se pudo guardar la copia de las investigaciones: {e}")
+        finally:
+            close_pool()
     if exists and not restart:
         print("Base local: se conserva la de la última vez (usa --reiniciar para empezar de cero).")
-        return
+        return memory
     print("Preparando la base local…")
     reset(os.environ["CDD_DATABASE_URL"])
     from . import seed
-    from .db import close_pool
     seed.run(dev_users=True)
+    done, failed = memory.restore_all()
+    if done:
+        print(f"Memoria: {done} investigaciones recuperadas.")
+    for f in failed:
+        print(f"AVISO: no se pudo recuperar {f}")
     close_pool()
+    return memory
 
 
 def start_web(log_path: Path) -> subprocess.Popen:
@@ -128,19 +147,27 @@ def main(argv: list[str]) -> None:
     isolate(server.get_uri(database=DB_NAME))
     from .config import get_settings
     get_settings.cache_clear()
-    prepare_database(server.get_uri(), "--reiniciar" in argv)
+    memory = prepare_database(server.get_uri(), "--reiniciar" in argv, DATA / "memoria")
     s = get_settings()
     print(f"Investigación rápida:   {quick_engine()}")
     print(f"Investigación profunda: {'Gemini, ' + s.gemini_model if s.gemini_api_key else 'SIN CLAVE de Gemini: no se extraerán hechos nuevos'}")
+    print(f"Memoria: {len(memory.saved)} investigaciones guardadas en {memory.folder}")
     print("Esta prueba usa una base local. Solo el gasto de Gemini cuesta dinero (tope: 1 USD por investigación).")
     log_path = DATA / "web.log"
     web = start_web(log_path)
     threading.Thread(target=announce, args=("--sin-navegador" not in argv, log_path), daemon=True).start()
+    stop = threading.Event()
+    threading.Thread(target=memory.watch, args=(stop,), daemon=True).start()
     try:
         import uvicorn
         uvicorn.run("cdd.main:app", host="127.0.0.1", port=API_PORT, log_level="warning")
     finally:
+        stop.set()
         stop_tree(web)
+        try:
+            memory.save_new()
+        except Exception as e:  # noqa: BLE001 — se reintenta al volver a arrancar
+            print(f"AVISO: la última copia de las investigaciones queda pendiente: {e}")
         print("Todo cerrado.")
 
 

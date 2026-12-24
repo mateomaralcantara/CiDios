@@ -230,7 +230,8 @@ def test_failed_and_unaffordable_readings_do_not_lose_the_rest(deep_env, user, o
     State.fail_batches = {2}
     run_id, state = run_deep(user)
     packet, spec, run, ledger = packet_of(run_id)
-    assert state == "READY" and len(spec["events"]) == 30 and run["spent_usd"] == ledger
+    assert state == "READY" and packet["dimensions"]["llm"]["accepted"] == 33 and run["spent_usd"] == ledger
+    assert packet["dimensions"]["memory"]["claims"] == 10 and len(spec["events"]) == 40   # lo ya aprendido cubre la lectura perdida
     assert any("no se completaron" in x for x in packet["limitations"])
     # Con el presupuesto justo se hacen las lecturas que caben y nunca se supera el tope
     State.fail_batches = set()

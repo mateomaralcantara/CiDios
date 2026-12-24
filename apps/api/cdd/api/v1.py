@@ -233,20 +233,36 @@ def create_investigation(body: InvestigationIn, p: Principal = Depends(require_u
 
 
 @router.get("/investigations")
-def my_investigations(p: Principal = Depends(require_user)) -> list[dict[str, Any]]:
+def my_investigations(q: str = Query("", max_length=200), limit: int = Query(1000, ge=1, le=5000),
+                      p: Principal = Depends(require_user)) -> list[dict[str, Any]]:
+    """Toda la memoria del usuario. Con «q», solo las que contienen todas las palabras en la pregunta o en algún hecho."""
+    words = [_plain(w) for w in q.split()][:10]
+    plain = "translate(lower({}), 'áéíóúüàèìòùñç', 'aeiouuaeiounc')"
     with user_tx(p.claims) as conn:
-        rows = conn.execute("""select i.id, i.prompt, i.status, i.created_at, i.intent, coalesce(i.preferences->>'search_mode', 'quick') as search_mode,
+        rows = conn.execute(f"""select i.id, i.prompt, i.status, i.created_at, i.intent, coalesce(i.preferences->>'search_mode', 'quick') as search_mode,
                                  r.id as run_id, r.state::text as state, r.spent_usd, r.result,
                                  jsonb_array_length(e.knowledge_packet->'claims') as claims,
-                                 (e.knowledge_packet#>>'{dimensions,published,documents}')::int as works,
-                                 coalesce(e.knowledge_packet#>>'{dimensions,llm,model}', e.knowledge_packet#>>'{answer,model}') as model,
-                                 nullif(e.knowledge_packet#>>'{answer,science,datum}', '') as datum,
-                                 nullif(e.knowledge_packet#>>'{answer,science,measures}', '') as measures,
-                                 (e.knowledge_packet#>>'{answer,science,exact}')::boolean as exact
+                                 (e.knowledge_packet#>>'{{dimensions,published,documents}}')::int as works,
+                                 coalesce(e.knowledge_packet#>>'{{dimensions,llm,model}}', e.knowledge_packet#>>'{{answer,model}}') as model,
+                                 nullif(e.knowledge_packet#>>'{{answer,science,datum}}', '') as datum,
+                                 nullif(e.knowledge_packet#>>'{{answer,science,measures}}', '') as measures,
+                                 (e.knowledge_packet#>>'{{answer,science,exact}}')::boolean as exact,
+                                 case when %(words)s::text[] = '{{}}' then null else
+                                   (select c->>'statement' from jsonb_array_elements(e.knowledge_packet->'claims') c
+                                    where (select bool_and(strpos({plain.format("c->>'statement'")}, w) > 0) from unnest(%(words)s::text[]) w)
+                                    limit 1) end as match
                                from public.investigations i left join public.harness_runs r on r.investigation_id=i.id
                                left join public.experiences e on e.run_id = r.id
-                               where i.owner_id = %s order by i.created_at desc limit 100""", (p.user_id,)).fetchall()
+                               where i.owner_id = %(owner)s and not exists (
+                                 select 1 from unnest(%(words)s::text[]) w where strpos({plain.format("i.prompt || ' ' || coalesce("
+                                   "(select string_agg(c->>'statement', ' ') from jsonb_array_elements(e.knowledge_packet->'claims') c), '')")}, w) = 0)
+                               order by i.created_at desc limit %(limit)s""",
+                            {"owner": p.user_id, "words": words, "limit": limit}).fetchall()
     return _jsonable(rows)
+
+
+def _plain(text: str) -> str:
+    return text.lower().translate(str.maketrans("áéíóúüàèìòùñç", "aeiouuaeiounc"))
 
 
 def _run_visible(conn, run_id: str) -> dict[str, Any]:
@@ -269,7 +285,12 @@ def run_detail(run_id: str, p: Principal = Depends(require_user)) -> dict[str, A
                                    "where run_id=%s order by created_at", (run_id,)).fetchall()
         inv = conn.execute("select prompt, intent, preferences from public.investigations where id=%s",
                            (run["investigation_id"],)).fetchone()
-    return _jsonable({"run": run, "investigation": inv, "tasks": tasks, "costs": costs, "checkpoints": checkpoints,
+        # Investigaciones anteriores cuyos hechos se reutilizaron en esta
+        memory = conn.execute("""select r.id as run_id, i.prompt from public.experiences e
+                                 cross join lateral jsonb_array_elements_text(coalesce(e.knowledge_packet#>'{dimensions,memory,runs}', '[]')) m(id)
+                                 join public.harness_runs r on r.id::text = m.id join public.investigations i on i.id = r.investigation_id
+                                 where e.run_id = %s and i.owner_id = %s""", (run_id, p.user_id)).fetchall()
+    return _jsonable({"run": run, "investigation": inv, "memory": memory, "tasks": tasks, "costs": costs, "checkpoints": checkpoints,
                       "state_chain": MAIN_CHAIN})
 
 
