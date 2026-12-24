@@ -32,7 +32,7 @@ La investigación Rápida usa solo al especialista que dirige.
 
 | # | Nombre | Oficio | Para qué está | Skills | Estado |
 |---|---|---|---|---|---|
-| 7 | **Alejandría** | Bibliotecario universal (`universal_librarian`) | Busca en la biblioteca propia y en la memoria de investigaciones. | programadas: library.search, evidence.read, connectors.query | trabaja |
+| 7 | **Alejandría** | Bibliotecario universal (`universal_librarian`) | Busca en la biblioteca propia y en la memoria de investigaciones. | programadas: library.search, evidence.read, connectors.query, llm.generate | trabaja |
 | 8 | **Faro** | Descubridor bibliográfico (`bibliographic_discoverer`) | Encuentra obras académicas y expertos en los catálogos mundiales. | programadas: connectors.query, library.ingest, llm.generate, evidence.read | trabaja |
 | 9 | **Puente** | Conector de repositorios (`repository_connector`) | Abre la puerta a más bibliotecas y comprueba cuáles responden. | programadas: connectors.query | trabaja |
 | 10 | **Lex** | Analizador de licencias (`license_analyst`) | Comprueba qué permite cada licencia y aparta lo que no se puede citar. | programadas: licenses.read | trabaja |

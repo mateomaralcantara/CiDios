@@ -158,21 +158,21 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
     tasks: list[dict[str, Any]] = []
     acq_keys = []
     working = [c for c in _EXTRAS if c in operational]      # imprescindibles no son: si uno está apagado, el resto sigue
+    s = get_settings()
+    engine, wide = intent.get("engine"), bool(intent.get("wide"))
+    deep = intent.get("search_mode") == "deep" and bool(s.connectors_enabled)
     for name, qs in groups:
         key = f"acquire_{name}"
         acq_keys.append(key)
         tasks.append({"key": key, "agent": "universal_librarian", "phase": "ACQUIRING", "depends_on": [],
                       "input": {"queries": qs + ([prompt] if name == groups[0][0] else []), "topic": intent["topic"],
                                 # Solo una rama consulta la memoria de investigaciones anteriores
-                                **({"question": prompt, "recall_limit": 60 if intent.get("search_mode") == "deep" else 12}
+                                **({"question": prompt, "engine": engine, "deep": deep, "language": intent.get("language"), "recall_limit": 60 if intent.get("search_mode") == "deep" else 12}
                                    if name == groups[0][0] else {})},
                       "completion_criteria": "Al menos un fragmento recuperado o ausencia documentada"})
     # Dimensiones 1 (textos publicados) y 2 (expertos) cuando hay repositorios externos habilitados
-    s = get_settings()
     council = convene(_fold(prompt), intent["topic"], operational & set(SPECIALIST_CODES), s.council_size)
     seats = [council[i % len(council)] for i in range(s.deep_batches)] if council else []       # a quién toca cada lectura
-    engine, wide = intent.get("engine"), bool(intent.get("wide"))
-    deep = intent.get("search_mode") == "deep" and bool(s.connectors_enabled)
     if s.connectors_enabled:
         if "repository_connector" in working:
             tasks.append({"key": "bridge", "agent": "repository_connector", "phase": "ACQUIRING", "depends_on": [],

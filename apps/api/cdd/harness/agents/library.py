@@ -1,6 +1,7 @@
 """Familia II — Bibliotecario universal (#7): Evidence Acquisition Engine."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ...config import get_settings
@@ -9,7 +10,9 @@ from ...evidence.recall import recall
 from ...evidence.service import claims_for_chunks
 from ...library.embeddings import _norm
 from ...library.search import search
+from ...providers import llm
 from ..context import AgentContext
+from .discovery import PLANNER_TOKENS
 
 MIN_TERM_COVERAGE = 0.5      # fracción de términos significativos de la consulta presentes en el fragmento
 MIN_SEMANTIC = 0.35          # similitud semántica que basta por sí sola
@@ -32,12 +35,58 @@ def claims_in_topic(conn, claim_ids: list[str], topic: str) -> list[str]:
     return [str(r["id"]) for r in rows]
 
 
+ENGLISH_SCHEMA = {"type": "OBJECT", "properties": {"queries_en": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["queries_en"]}
+ENGLISH_RULES = ("Traduces al inglés lo que se quiere buscar en una biblioteca. Devuelve de 2 a 3 consultas en inglés de 1 a 4 palabras clave, "
+                 "cada una sobre un aspecto de la pregunta, con los nombres propios y los términos tal como aparecen en textos ingleses "
+                 "(por ejemplo, Justino → Justin, resurrección → resurrection). No respondas a la pregunta.")
+
+
+def english_queries(ctx: AgentContext) -> tuple[list[str], list[dict]]:
+    """La biblioteca se busca por palabras: sin traducirla, una pregunta en español no encuentra los textos en inglés.
+
+    Solo se consulta al modelo si el dueño tiene a la vista algún documento en inglés."""
+    question = ctx.task_input.get("question")
+    deep, engine = bool(ctx.task_input.get("deep")), ctx.task_input.get("engine")
+    if not question or ctx.task_input.get("language") == "en":
+        return [], []
+    with ctx.as_owner() as conn:
+        if not conn.execute("select 1 from public.documents where lower(language) like 'en%%' limit 1").fetchone():
+            return [], []
+    if not llm.configured(deep, engine):
+        ctx.log("Hay textos en inglés en la biblioteca, pero sin modelo de IA solo se buscan las palabras de la pregunta", level="warning")
+        return [], []
+    ctx.tool("llm.generate")
+    usage: list[dict] = []
+    errors: list[str] = []
+    for client in llm.clients(deep, errors.append, engine):
+        try:
+            res = client.generate_json(ENGLISH_RULES, f"Pregunta: {question}", ENGLISH_SCHEMA, max_output_tokens=PLANNER_TOKENS)
+        except llm.LLMError as e:
+            errors.append(str(e))
+            usage += [e.usage] if e.usage else []
+            continue
+        except Exception as e:  # noqa: BLE001 — es una ayuda: nunca debe tumbar la investigación
+            errors.append(type(e).__name__)
+            continue
+        usage.append(res.usage())
+        data = res.data if isinstance(res.data, dict) else {}
+        qs = [q for x in data.get("queries_en") or [] if (q := re.sub(r"\s+", " ", str(x)).strip()[:120])]
+        if qs:
+            qs = list(dict.fromkeys(qs))[:3]
+            ctx.log(f"Se busca también en inglés: {'; '.join(qs)}")
+            return qs, usage
+        errors.append("el modelo no propuso consultas")
+    ctx.log(f"No se pudo traducir la pregunta al inglés ({'; '.join(errors) or 'sin modelo disponible'})", level="warning")
+    return [], usage
+
+
 def universal_librarian(ctx: AgentContext) -> dict[str, Any]:
     hits: dict[str, dict[str, Any]] = {}
     skipped_injection = irrelevant = 0
     per_query = []
+    queries_en, usage = english_queries(ctx)
     with ctx.as_owner() as conn:   # RLS del dueño: nunca recupera documentos privados de terceros
-        for q in ctx.task_input["queries"]:
+        for q in [*ctx.task_input["queries"], *queries_en]:
             ctx.tool("library.search")
             res = search(conn, q, k=4, mode="hybrid")
             kept = 0
@@ -95,4 +144,5 @@ def universal_librarian(ctx: AgentContext) -> dict[str, Any]:
         ctx.log(f"Sin resultados para {len(empty)} subconsultas", level="warning", data={"queries": empty})
     return {"chunks": sorted(hits.values(), key=lambda h: -h["score"]), "claim_ids": claim_ids,
             "per_query": per_query, "connector_reports": reports,
+            "queries_en": queries_en, "_usage": usage,
             "note": "Los candidatos de conectores son metadatos de descubrimiento, no evidencia."}

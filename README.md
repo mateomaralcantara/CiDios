@@ -40,7 +40,8 @@ pon `CDD_OLLAMA_MODEL=nombre` en `apps/api/.env`. Detalles en [`docs/OLLAMA.md`]
 - ✅ Respuesta primero: un texto normal y, después, la vista que se elija (perspectivas, línea de tiempo, mapa, biografías, bibliografía…).
 - ✅ **ChatDe** (`/debate`): los agentes debaten el tema que se les ponga, con hechos comprobados cuando los hay; la persona interviene.
 - ✅ **Recolector** (`/recoleccion`, solo propietario): lleva a la biblioteca textos de sitios web con licencia abierta. Obedece `robots.txt` y las
-  pausas de cada sitio, no salta accesos restringidos y se ensaya antes de lanzarse. Primera tarea incluida: *La ciudad de Dios*.
+  pausas de cada sitio, no salta accesos restringidos y se ensaya antes de lanzarse. Tareas incluidas: Agustín, Minucio Félix y los apologistas del siglo II;
+  con un modelo de IA, las preguntas en español buscan también en los textos en inglés.
 - ✅ Tolerancia a fallos: una investigación interrumpida por un reinicio se retoma sola; si cae la base, la API sigue viva y responde 503.
 - ✅ Publicado con Supabase, Render y Vercel; Gemini opcional; OpenAlex, Crossref y Europe PMC comprobados contra los servicios reales.
 - ✅ 28 de las 76 tablas diseñadas, todas con RLS.

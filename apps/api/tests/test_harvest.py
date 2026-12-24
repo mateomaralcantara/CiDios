@@ -251,3 +251,39 @@ def test_sitemaps_feed_whole_site_tasks(client):
 def test_the_site_name_is_trimmed_from_titles():
     t = extract.read(Page("https://en.wikisource.org/wiki/x", 200, "text/html", "utf-8", httpx.Headers(), b"<title>Apology - Wikisource, the free online library</title><p>x</p>"))
     assert t.title == "Apology"
+
+
+def test_spanish_questions_also_search_english_texts(client, monkeypatch):
+    from cdd.harness.agents import library
+    from cdd.seed import DEV_USERS
+
+    asked, logs, tools = [], [], []
+
+    class Model:
+        def generate_json(self, system, prompt, schema, **kw):
+            asked.append(prompt)
+            return type("R", (), {"data": {"queries_en": ["palimpsest of Hippo"]}, "usage": lambda self: {"usd": 0.001}})()
+
+    monkeypatch.setattr(library.llm, "configured", lambda *a: True)
+    monkeypatch.setattr(library.llm, "clients", lambda *a: iter([Model()]))
+    owner = DEV_USERS["owner"][0]
+
+    def run(**extra):
+        ctx = library.AgentContext(run_id="", owner_id=owner, task_key="acquire_general", agent_code="universal_librarian",
+                                   allowed_tools=["library.search", "evidence.read", "llm.generate"], run_plan={}, deps={},
+                                   task_input={"queries": ["¿Qué pasó en Hipona?"], "question": "¿Qué pasó en Hipona?", **extra})
+        monkeypatch.setattr(ctx, "log", lambda m, **kw: logs.append(m))
+        monkeypatch.setattr(ctx, "tool", tools.append)
+        return library.universal_librarian(ctx)
+
+    monkeypatch.setattr(library, "recall", lambda *a, **kw: [])
+    assert run()["queries_en"] == [] and not asked                    # sin textos en inglés no se gasta nada
+    SITE["/en"] = web("Book One", "<main><p>The palimpsest of Hippo was read aloud in the assembly. " + "It was a long day for everyone there. " * 8 + "</p></main>")
+    SITE["/en"] = (SITE["/en"][0], SITE["/en"][1], SITE["/en"][2].replace("lang=es", "lang=en"))
+    h = tok(client, "owner")
+    client.post(f"/v1/harvest/tasks/{new(client, h, seeds=['https://textos.org/en'], scope='page')}/start", headers=h)
+    drain()
+    out = run()
+    assert out["queries_en"] == ["palimpsest of Hippo"] and out["_usage"] and "llm.generate" in tools
+    assert any(c["document_title"] == "Book One" for c in out["chunks"])
+    assert run(language="en")["queries_en"] == [] and len(asked) == 1

@@ -148,7 +148,7 @@ def _insert_tasks(conn, run_id: str, tasks: list[dict[str, Any]], extra_input: d
 
 
 # Cámbialo cuando cambie la forma de investigar: así no se reutilizan resultados de un plan anterior
-PLAN_VERSION = "6"
+PLAN_VERSION = "7"
 
 
 def create_investigation(p: Principal, prompt: str, preferences: dict[str, Any] | None = None,

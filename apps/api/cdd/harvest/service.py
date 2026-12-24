@@ -38,7 +38,7 @@ TEMPLATES: list[dict[str, Any]] = [{
     "doc_kind": "primary_text", "authors": ["Marco Minucio Félix"], "keywords": []}, {
     "id": "apologistas-siglo-ii", "name": "Apologistas del siglo II (en inglés)",
     "about": "Justino Mártir, la Carta a Diogneto, Atenágoras, Taciano, Teófilo y el Apologético de Tertuliano, en la colección Ante-Nicene Fathers de Wikisource. "
-             "Están en inglés: hoy una pregunta en español todavía no los encuentra.",
+             "Están en inglés: para hallarlos con preguntas en español hace falta un modelo de IA (Gemini u Ollama).",
     "seeds": [f"https://en.wikisource.org/wiki/Ante-Nicene_Fathers/{w}" for w in (
         "Volume_I/The_First_Apology", "Volume_I/The_Second_Apology", "Volume_I/Dialogue_with_Trypho", "Volume_I/Epistle_to_Diognetus",
         "Volume_II/A_Plea_for_the_Christians", "Volume_II/Address_to_the_Greeks", "Volume_II/Theophilus_to_Autolycus", "Volume_III/Apologetic/Apology")],

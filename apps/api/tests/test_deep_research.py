@@ -182,6 +182,9 @@ def handler(req: httpx.Request) -> httpx.Response:
         return httpx.Response(404)
     body = json.loads(req.content)
     finish = "STOP"
+    if list(body["generationConfig"]["responseSchema"]["properties"]) == ["queries_en"]:          # la traducción para la biblioteca no es una lectura
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps({"queries_en": ["universe origin"]})}]}, "finishReason": "STOP"}],
+                                         "usageMetadata": {"promptTokenCount": 50, "candidatesTokenCount": 20}})
     if "subquestions" in body["generationConfig"]["responseSchema"]["properties"]:
         data = {"subquestions": [{"question": f"Subpregunta {i}", "queries_en": [f"universe origin cosmology {w}"], "queries_es": []}
                                  for i, w in enumerate(["history", "origin", "cosmology"])]}

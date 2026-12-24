@@ -283,7 +283,8 @@ def _read_once(ctx: AgentContext) -> dict[str, Any]:
         ctx.log("Sin fragmentos no curados que analizar con el LLM", level="info")
         return _result([], 0, [], "", [])
     wide = bool(ctx.task_input.get("wide"))
-    queries = ctx.deps.get("acquire_published", {}).get("queries", [])
+    queries = [*ctx.deps.get("acquire_published", {}).get("queries", []),
+               *[q for k, out in ctx.deps.items() if k.startswith("acquire_") for q in out.get("queries_en", [])]]
     rows = [r for r in rows if r["locator"] != BIBLIOGRAPHIC_LOCATOR] or rows        # la ficha de la obra no afirma nada
     rows = _spread(rows, queries) if wide and len(queries) > 1 else _most_relevant(rows, [ctx.task_input["question"], *queries])
     ctx.tool("llm.generate")
