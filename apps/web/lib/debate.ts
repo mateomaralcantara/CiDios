@@ -6,6 +6,7 @@ export interface Debate { id: string; topic: string; status: "open" | "closed"; 
   run: { id: string; prompt: string } | null; members: Member[]; messages: DebateMessage[] }
 export const agentId = (n: number) => String(n).padStart(3, "0");
 export const NAME_KEY = "cdd-moderador";
+export const STUDENT = "Estudiante curioso";       // cómo se presenta a quien modera
 
 /** Escribir o hablar. Se recuerda en este navegador. */
 export type Mode = "text" | "voice";

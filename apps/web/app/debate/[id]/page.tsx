@@ -7,7 +7,7 @@ import { Avatar, colorOf } from "@/components/Avatar";
 import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { chime } from "@/lib/chime";
-import { type Debate, type DebateMessage, type Debater, type Member, MINUTES, MODE_KEY, type Mode, WORDS, agentId, clock, minutesLabel, savedMode } from "@/lib/debate";
+import { type Debate, type DebateMessage, type Debater, type Member, MINUTES, MODE_KEY, type Mode, STUDENT, WORDS, agentId, clock, minutesLabel, savedMode } from "@/lib/debate";
 import { commandFor, useDictation, useVoice } from "@/lib/voice";
 
 const SOUND_KEY = "cdd-campanita";
@@ -109,7 +109,7 @@ export default function Room() {
       <header className="card mt-2 overflow-hidden p-5" style={{ background: "linear-gradient(120deg, var(--card), var(--accent-soft))" }}>
         <h1 className="text-3xl font-bold" style={{ fontFamily: "var(--font-serif)" }}>{d.topic}</h1>
         <div className="mt-3 flex flex-wrap items-center gap-3" style={{ justifyContent: "flex-start" }}>
-          <Avatar code="user" size={44} title={d.moderator} /><p className="text-sm"><strong>{d.moderator}</strong> modera</p>
+          <Avatar code="user" size={44} title={d.moderator} /><p className="text-sm"><strong>{d.moderator}</strong> <span className="muted">· {STUDENT}</span> · modera</p>
           <span className="flex -space-x-2" aria-hidden>{d.members.map((m) => <Avatar key={m.code} code={m.code} size={36} badge={false} />)}</span>
         </div>
         <p className="muted mt-2 text-sm">{d.facts ? `Disponen de ${d.facts} hechos comprobados` : "No hay hechos comprobados sobre este tema: es un debate de ideas"}

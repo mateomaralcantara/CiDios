@@ -2,7 +2,7 @@
 // Retratos de los agentes: su foto si existe (public/agentes) y, si no, un dibujo propio hecho en el navegador.
 // Cada uno sale de su código, así que un agente tiene siempre la misma cara. El emblema dice su oficio.
 
-import { useHasPhoto } from "@/components/Portraits";
+import { usePhoto } from "@/components/Portraits";
 
 const ICONS: Record<string, string> = {
   book: "M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v13",
@@ -80,18 +80,20 @@ const HAIRSTYLES = [
 ];
 
 export function Avatar({ code, size = 48, title, badge = true, className = "" }: { code: string; size?: number; title?: string; badge?: boolean; className?: string }) {
-  const photo = useHasPhoto(code);
+  const photo = usePhoto(code);
   const h = hash(code), pick = <T,>(list: T[], shift: number) => list[(h >>> shift) % list.length];
   const moderator = code === "user";
   const hue = hueOf(code), skin = pick(SKIN, 3), hair = pick(HAIR, 7), wear = pick(WEAR, 11), style = (h >>> 15) % HAIRSTYLES.length;
   const glasses = (h >>> 19) % 3 === 0, beard = style !== 1 && style !== 4 && (h >>> 21) % 4 === 0, collar = (h >>> 23) % 2 === 0;
   const icon = ICONS[EMBLEM[code] ?? "feather"];
   const id = `av-${code}`;
-  // Quien modera es una persona real: no se le inventa una cara, lleva el mazo
+  // Quien modera es una persona real: su propia foto o, si no la pone, el mazo. No se le inventa una cara.
   if (moderator) return (
     <svg width={size} height={size} viewBox="0 0 100 100" className={`shrink-0 ${className}`} role="img" aria-label={title ?? "Quien modera"} data-avatar={code}>
-      <circle cx="50" cy="50" r="48" fill="#8a2c0d" /><circle cx="50" cy="50" r="41" fill="none" stroke="#f2c14e" strokeWidth="3" />
-      <path d={ICONS.gavel} transform="translate(20 20) scale(2.5)" fill="none" stroke="#fdf3dc" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="50" cy="50" r="48" fill="#8a2c0d" />
+      {photo ? <><clipPath id="av-user-c"><circle cx="50" cy="50" r="45" /></clipPath><image href={photo} x="5" y="5" width="90" height="90" preserveAspectRatio="xMidYMid slice" clipPath="url(#av-user-c)" /><circle cx="50" cy="50" r="46" fill="none" stroke="#f2c14e" strokeWidth="3" /></>
+      : <><circle cx="50" cy="50" r="41" fill="none" stroke="#f2c14e" strokeWidth="3" />
+      <path d={ICONS.gavel} transform="translate(20 20) scale(2.5)" fill="none" stroke="#fdf3dc" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></>}
     </svg>);
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" className={`shrink-0 ${className}`} role="img" aria-label={title ?? "Avatar"} data-avatar={code}>
@@ -102,7 +104,7 @@ export function Avatar({ code, size = 48, title, badge = true, className = "" }:
         <clipPath id={`${id}-c`}><circle cx="50" cy="50" r="48" /></clipPath>
       </defs>
       <circle cx="50" cy="50" r="48" fill={`url(#${id})`} />
-      {photo ? <image href={`/agentes/${code}.webp`} x="2" y="2" width="96" height="96" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${id}-c)`} /> : <g clipPath={`url(#${id}-c)`}>
+      {photo ? <image href={photo} x="2" y="2" width="96" height="96" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${id}-c)`} /> : <g clipPath={`url(#${id}-c)`}>
         <circle cx="78" cy="18" r="26" fill="#fff" opacity=".13" />
         <path d="M14 100C16 72 84 72 86 100Z" fill={wear} />
         <path d="M43 64h14v14c-4 5-10 5-14 0Z" fill={skin} />

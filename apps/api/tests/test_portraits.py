@@ -9,6 +9,7 @@ import pytest
 
 from cdd import debate, net, portraits
 from cdd.config import get_settings
+from cdd.paths import repo_root
 
 Image = pytest.importorskip("PIL.Image")
 
@@ -58,3 +59,8 @@ def test_failures_stop_or_skip(studio, tmp_path, capsys):
     studio.update(empty=False, status=403, calls=[])
     assert portraits.main(["--si"]) == 1 and len(studio["calls"]) == 1 and "sin saldo" in capsys.readouterr().out
     assert not list(tmp_path.iterdir())
+
+
+def test_the_table_ships_with_every_photo():
+    shipped = {p.stem for p in (repo_root() / "apps" / "web" / "public" / "agentes").iterdir()}
+    assert shipped == set(debate.DEBATERS)          # y ninguna foto de quien modera: el repositorio es público

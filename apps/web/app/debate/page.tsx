@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { useOwnPhoto } from "@/components/Portraits";
 import { api, formatDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { type Debate, type Debater, MODE_KEY, type Mode, NAME_KEY, agentId, savedMode } from "@/lib/debate";
+import { type Debate, type Debater, MODE_KEY, type Mode, NAME_KEY, STUDENT, agentId, savedMode } from "@/lib/debate";
 
 interface Row { id: string; topic: string; status: string; created_at: string; messages: number }
 interface Engine { enabled: boolean; model: string | null; reason: string | null }
@@ -19,6 +20,7 @@ export default function ChatDe() {
   const router = useRouter();
   const [topic, setTopic] = useState("");
   const [name, setName] = useState("");
+  const { own, setOwn } = useOwnPhoto();
   const [mode, setMode] = useState<Mode>("text");
   const [runId, setRunId] = useState<string | null>(null);
   const [seats, setSeats] = useState<string[]>([]);
@@ -84,10 +86,13 @@ export default function ChatDe() {
             {runId && <p className="muted mt-2 text-sm">Usarán los hechos comprobados de tu investigación. <button type="button" className="underline" onClick={() => setRunId(null)}>No usarla</button></p>}
           </div>
           <div className="flex flex-col items-center gap-2 text-center">
-            <Avatar code="user" size={76} title="Quien modera" />
+            <Avatar code="user" size={104} title="Quien modera" />
+            <div className="flex gap-3 text-sm"><label className="cursor-pointer underline focus-within:ring-2">{own ? "Cambiar foto" : "Poner mi foto"}
+              <input type="file" accept="image/*" className="sr-only" data-testid="own-photo" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setErr(null); setOwn(f).catch((x: Error) => setErr(x.message)); } }} /></label>
+              {own && <button type="button" className="cursor-pointer underline" onClick={() => void setOwn(null)}>Quitar</button>}</div>
             <label className="block w-full font-semibold" htmlFor="moderator">Tu nombre
               <input id="moderator" data-testid="moderator-name" className="input mt-1" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="Cómo te llamarán" /></label>
-            <span className="muted text-xs">Moderas tú.</span>
+            <span className="muted text-xs"><strong>{STUDENT}</strong> y moderas tú. Tu foto se queda en este navegador.</span>
           </div>
         </div>
         <fieldset className="card p-5" data-testid="mode">

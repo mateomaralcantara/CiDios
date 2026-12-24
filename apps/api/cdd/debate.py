@@ -24,6 +24,7 @@ from .providers import gemini, llm, ollama
 from .security.injection import wrap_untrusted
 
 DEBATERS = [*SPECIALIST_CODES, "methodological_skeptic", "logic_analyst", "hypothesis_advocate"]
+STUDENT = "Estudiante curioso"       # papel de quien modera
 MODERATOR = "council_chair"
 # Un debate necesita miradas distintas: si el tema solo convoca a un lado, entra alguien del otro
 FAITH = ["comparative_theologian", "philosopher_of_religion", "biblical_historian", "hebrew_specialist", "church_historian", "judaism_scholar",
@@ -154,7 +155,7 @@ def view(p: Principal, debate_id: str) -> dict[str, Any]:
                       for i in m.pop("claim_ids") if (c := facts.get(str(i))) for e in [next((x for x in c["evidence"] if x["stance"] == "supports"), None)]]
         m["name"] = _who(d, m["author"])
         m["tag"] = BY_CODE[m["author"]].tag if m["author"] in BY_CODE else ""
-        m["role"] = BY_CODE[m["author"]].name_es if m["author"] in BY_CODE else "Modera el debate"
+        m["role"] = BY_CODE[m["author"]].name_es if m["author"] in BY_CODE else f"{STUDENT} · modera"
         m["reply_to"] = [{"code": c, "name": _who(d, c)} for c in m["reply_to"]]
         m["words"] = len(m["body"].split())
     return {"id": str(d["id"]), "topic": d["topic"], "status": d["status"], "engine": d["engine"], "moderator": d["moderator"], "spent_usd": d["spent_usd"], "created_at": d["created_at"],
@@ -256,7 +257,7 @@ def _instructions(d: dict[str, Any], speaker: str, first: bool, targets: list[st
         how = (f"En este turno respondes a {listed}. Dirígete a {'cada uno ' if len(names) > 1 else ''}por su nombre, concede lo que tenga de cierto y rebate o matiza el resto. "
                f"Si {d['moderator']}, que modera, te ha preguntado algo, contéstale primero.")
     else:
-        how = f"Di qué defiendes y por qué sobre el tema que propone {d['moderator']}, que modera. No empieces dirigiéndote a nadie por su nombre."
+        how = f"Di qué defiendes y por qué sobre el tema que propone {d['moderator']}, {STUDENT.lower()} que modera: explícate para que te siga sin ser especialista. No empieces dirigiéndote a nadie por su nombre."
     place = f"Tu postura desde el principio es: «{mine}». Mantenla o di abiertamente que te han hecho cambiarla." if mine else \
         "Elige la postura que mejor defendería tu disciplina, distinta de las que ya se han declarado, y resúmela en «stance» con 10 palabras como máximo."
     size = f"Entre {words * 3 // 4} y {words * 19 // 20} palabras; nunca más de {words}: lo que pase de ahí se corta. En párrafos cortos separados por una línea en blanco."
