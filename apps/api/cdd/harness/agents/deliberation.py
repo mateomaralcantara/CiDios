@@ -404,5 +404,6 @@ def build_studio(ctx: AgentContext, claims: list[Any]) -> Studio | None:
     narration = [s for s in out("studio_audio", "narration") or [] if set(s["claim_ids"]) <= kept]
     language = {k: v for k, v in (ctx.deps.get("studio_language") or {}).items() if not k.startswith("_")}
     studio = Studio(story=story, nodes=nodes, edges=edges, atlas=alive(out("studio_atlas", "atlas")), games=games, images=alive(out("studio_images", "images")),
+                    people=alive(out("studio_people", "people")),
                     narration=narration if len(narration) > 1 else [], language=language, review=review)
-    return studio if any((story, nodes, studio.atlas, games, studio.narration, review)) else None
+    return studio if any((story, nodes, studio.atlas, games, studio.narration, studio.people, review)) else None

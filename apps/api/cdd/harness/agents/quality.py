@@ -33,10 +33,11 @@ def validate(packet_raw: dict, spec_raw: dict) -> list[dict[str, Any]]:
     check("statements_unaltered", not altered, f"alteradas: {altered}" if altered else "")
     if packet.answer:
         points = [packet.answer.science, *packet.answer.others]
+        check("answer_text_backed", set(packet.answer.text_claim_ids) <= set(ids) and (not packet.answer.text or bool(packet.answer.text_claim_ids)))
         check("answer_backed_by_claims", all(set(p.claim_ids) <= set(ids) and (p.claim_ids or not p.datum) for p in points))
     if packet.studio:
         st = packet.studio
-        used = {i for x in (*st.nodes, *st.edges, *st.atlas, *st.images, *st.narration, *(st.story.paragraphs if st.story else [])) for i in x.claim_ids}
+        used = {i for x in (*st.nodes, *st.edges, *st.atlas, *st.images, *st.narration, *st.people, *(st.story.paragraphs if st.story else [])) for i in x.claim_ids}
         used |= {i.claim_id for g in st.games for i in g.items}
         check("studio_backed_by_claims", used <= set(ids))
         check("games_solvable", all(i.answer in g.options for g in st.games for i in g.items))

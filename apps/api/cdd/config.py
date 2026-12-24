@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     connector_timeout_s: float = 20.0
     # Bibliotecas que Puente añade a las anteriores cuando la búsqueda externa está activa
     bridge_libraries: Annotated[list[str], NoDecode] = ["doaj", "hal", "datacite", "wikisource"]
+    biography_lookup: bool = True               # fichas de Wikidata de las personas nombradas
+    debate_budget_usd: float = 0.25             # tope de gasto de cada debate de ChatDe
     free_images: bool = True                    # fotografías libres de Wikimedia Commons
     openalex_api_key: str = Field(default="", repr=False)   # gratuita: https://openalex.org (Authorization: Bearer)
     contact_email: str = ""                                  # tu correo para el «polite pool» de Crossref/OpenAlex (opcional)

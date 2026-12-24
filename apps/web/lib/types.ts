@@ -33,7 +33,7 @@ export interface PacketClaim {
 }
 
 export interface AnswerPoint { label: string; datum: string; measures: string; exact: boolean; explanation: string; certainty: "high" | "medium" | "low" | "none"; claim_ids: string[] }
-export interface Answer { science: AnswerPoint; others: AnswerPoint[]; model: string | null }
+export interface Answer { science: AnswerPoint; others: AnswerPoint[]; model: string | null; text?: string; text_claim_ids?: string[] }
 
 export interface CouncilPoint { text: string; claim_ids: string[]; kind: string; author: string }
 export interface Council {
@@ -47,6 +47,7 @@ export interface Studio {
   atlas: MapSpec["points"];
   games: { id: string; title: string; instructions: string; options: string[]; items: { text: string; claim_id: string; answer: string }[] }[];
   images: { url: string; page_url: string; title: string; author: string; license: string; license_url: string; subject: string; claim_ids: string[] }[];
+  people?: { name: string; who: string; text: string; claim_ids: string[]; record: { who: string; born: string; died: string; url: string; article: string } | null }[];
   narration: { text: string; claim_ids: string[] }[];
   language: { easy?: string; english?: string; readability?: string | null; readability_score?: number | null };
   review: { verdict: string; headline: CouncilPoint | null; missing: string[]; by_ai: boolean } | null;

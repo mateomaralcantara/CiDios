@@ -30,6 +30,7 @@ from ..experience.contracts import canonical_sha256
 from ..security.injection import scan
 from . import budget
 from .agents.bibliography import provenance_auditor
+from .agents.biography import biographer
 from .agents.deliberation import (
     accessibility_localization,
     council_chair,
@@ -75,7 +76,7 @@ AGENT_FUNCTIONS = {
     "bibliographic_discoverer": bibliographic_discoverer, "provenance_auditor": provenance_auditor,
     "model_router": model_router,
     "methodological_skeptic": methodological_skeptic, "logic_analyst": logic_analyst, "impartiality_auditor": impartiality_auditor,
-    "council_chair": council_chair, "hypothesis_advocate": hypothesis_advocate, "historical_scriptwriter": historical_scriptwriter,
+    "council_chair": council_chair, "biographer": biographer, "hypothesis_advocate": hypothesis_advocate, "historical_scriptwriter": historical_scriptwriter,
     "accessibility_localization": accessibility_localization, "final_editorial_auditor": final_editorial_auditor,
     "execution_supervisor": execution_supervisor, "failure_recovery": failure_recovery, "repository_connector": repository_connector,
     "license_analyst": license_analyst, "identifier_normalizer": identifier_normalizer, "visual_auditor": visual_auditor,
@@ -147,7 +148,7 @@ def _insert_tasks(conn, run_id: str, tasks: list[dict[str, Any]], extra_input: d
 
 
 # Cámbialo cuando cambie la forma de investigar: así no se reutilizan resultados de un plan anterior
-PLAN_VERSION = "5"
+PLAN_VERSION = "6"
 
 
 def create_investigation(p: Principal, prompt: str, preferences: dict[str, Any] | None = None,

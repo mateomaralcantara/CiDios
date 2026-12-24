@@ -50,7 +50,7 @@ export default function Investigar() {
   return (
     <div>
       <h1 className="text-3xl font-bold">Nueva investigación</h1>
-      <p className="muted mt-2 max-w-3xl">Haz una pregunta. Buscaremos en textos publicados y en la obra de los expertos del área, contrastaremos las posturas, comprobaremos cada cita palabra por palabra y lo convertiremos en una línea de tiempo que puedes explorar.</p>
+      <p className="muted mt-2 max-w-3xl">Haz una pregunta. Buscaremos en textos publicados y en la obra de los expertos del área, contrastaremos las posturas y comprobaremos cada cita palabra por palabra.</p>
       <form className="ui card mt-6 space-y-3 p-5" onSubmit={async (e) => {
         e.preventDefault(); setErr(null); setBusy(true);
         try {
@@ -96,7 +96,9 @@ export default function Investigar() {
               </label>))}
             {engines.ollama.enabled && !engines.ollama.model && <button type="button" className="text-left text-xs underline" onClick={loadEngines}>Volver a comprobar Ollama</button>}
           </fieldset>)}
-        <div className="flex flex-wrap gap-3 text-sm">
+        <p className="muted text-xs">Primero verás la respuesta en un texto normal. Después eliges cómo seguir: perspectivas, línea de tiempo, mapa, biografías, bibliografía…</p>
+        <details className="text-sm"><summary className="cursor-pointer">Más opciones</summary>
+        <div className="mt-2 flex flex-wrap gap-3 text-sm">
           <label>Formato <select className="input mt-1 w-auto" value={modality} onChange={(e) => setModality(e.target.value)}>
             <option value="">{mode === "deep" ? "Línea de tiempo extensa" : "Detectar de la consulta"}</option><option value="article">Artículo enciclopédico</option>
             <option value="comparison_matrix">Matriz comparativa</option><option value="timeline">Línea de tiempo</option>
@@ -104,7 +106,7 @@ export default function Investigar() {
           <label>Nivel <select className="input mt-1 w-auto" value={level} onChange={(e) => setLevel(e.target.value)}>
             <option value="general">General</option><option value="secundaria">Secundaria</option><option value="universitario">Universitario</option><option value="especialista">Especialista</option></select></label>
         </div>
-        <p className="muted text-xs">Modalidades disponibles en esta versión: artículo, matriz comparativa, línea de tiempo y línea de tiempo gamificada. Las demás se planificarán cuando sus agentes estén operativos.</p>
+        </details>
         <button className="btn btn-primary" data-testid="launch" disabled={busy}>{busy ? "Lanzando…" : "Investigar"}</button>
         {err && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{err}</p>}
       </form>

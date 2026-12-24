@@ -2,10 +2,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnswerCard } from "@/components/AnswerCard";
-import { CouncilCard } from "@/components/CouncilCard";
-import { ReviewNote, StudioCard } from "@/components/StudioCard";
-import { Chronosphere } from "@/components/Chronosphere";
+import { ResultView } from "@/components/ResultView";
 import { API_URL, api, formatDate, formatUsd, freshToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { saveDraft } from "@/lib/draft";
@@ -191,7 +188,7 @@ export default function RunPage() {
 
       {/* Acciones */}
       <div className="mt-6 flex flex-wrap justify-center gap-2">
-        {r.result?.experience_id && <Link data-testid="open-experience" className="btn btn-primary" href={`/experiencias/${r.result.experience_id}`}>Abrir experiencia completa →</Link>}
+        {r.result?.experience_id && <Link data-testid="open-experience" className="btn btn-primary" href={`/experiencias/${r.result.experience_id}#linea`}>Abrir experiencia completa →</Link>}
         {isOwner && r.state === "READY" && <button className="btn btn-primary" data-testid="publish" onClick={() => act("publish")}>Aprobar y publicar</button>}
         {isOwner && r.state === "AWAITING_APPROVAL" && <button className="btn btn-primary" onClick={() => act("approve")}>Aprobar</button>}
         {!running && <Link className={`btn ${finished ? "" : "btn-primary"}`} data-testid="repeat" href="/investigar"
@@ -201,21 +198,14 @@ export default function RunPage() {
       </div>
       {err && <p role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-400">{err}</p>}
 
-      {/* El conocimiento: Cronosfera */}
+      {/* Primero la respuesta; después, la vista que se elija */}
       {exp && (
         <section className="mt-10">
-          <ReviewNote packet={exp.knowledge_packet} /><AnswerCard packet={exp.knowledge_packet} />
-          <CouncilCard packet={exp.knowledge_packet} /><StudioCard packet={exp.knowledge_packet} />
-          <h2 className="mt-10 text-3xl">Lo que dicen las fuentes</h2>
-          <p className="muted mx-auto mt-1 max-w-2xl text-base">Cada punto es un hecho respaldado por citas literales comprobadas. Toca uno para ver sus fuentes y las posturas que lo discuten.</p>
-          <Origin packet={exp.knowledge_packet} memory={d.memory ?? []} />
-          <Reach packet={exp.knowledge_packet} />
-          <div className="mt-6"><Chronosphere packet={exp.knowledge_packet} titles={titles} /></div>
-          {exp.knowledge_packet.uncertainties.length > 0 && (
-            <div className="card prose-left mx-auto mt-8 max-w-3xl p-5">
-              <h3 className="text-lg">Lo que todavía no sabemos</h3>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{exp.knowledge_packet.uncertainties.map((u) => <li key={u}>{u}</li>)}</ul>
-            </div>)}
+          <ResultView packet={exp.knowledge_packet} titles={titles} runId={id}>
+            <p className="muted mx-auto max-w-2xl text-base">Cada punto es un hecho respaldado por citas literales comprobadas.</p>
+            <Origin packet={exp.knowledge_packet} memory={d.memory ?? []} />
+            <Reach packet={exp.knowledge_packet} />
+          </ResultView>
         </section>)}
 
       {/* Solo propietario: la maquinaria */}

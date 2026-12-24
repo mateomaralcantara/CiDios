@@ -1,6 +1,6 @@
 import { formatYear } from "@/components/Chronosphere";
 // Respuesta directa: el dato exacto según la ciencia, separado de lo que sostienen otras tradiciones.
-import { asksForJourney, tooSmall } from "@/lib/question";
+import { tooSmall } from "@/lib/question";
 import type { AnswerPoint, KnowledgePacket } from "@/lib/types";
 
 const CERTAINTY: Record<AnswerPoint["certainty"], string | null> = {
@@ -27,16 +27,16 @@ const FEW = 6;
 const SHOWN = 12;
 
 /** Quien pide un recorrido no busca una cifra: se le responde con los hechos, en orden. */
-function Journey({ packet }: { packet: KnowledgePacket }) {
+export function Journey({ packet, all: whole = false }: { packet: KnowledgePacket; all?: boolean }) {
   const dated = packet.claims.filter((c) => c.date?.start != null).sort((x, y) => x.date!.start! - y.date!.start!);
   const undated = packet.claims.filter((c) => c.date?.start == null);
   const all = [...dated, ...undated];
   return (
     <section className="card mx-auto mt-8 max-w-4xl p-6" data-testid="journey">
-      <p className="ui accent text-sm font-semibold uppercase tracking-[0.14em]">Respuesta</p>
+      <p className="ui accent text-sm font-semibold uppercase tracking-[0.14em]">Lo que dicen las fuentes</p>
       <p className="mt-2 text-xl font-semibold">{all.length === 1 ? "Un solo hecho con cita comprobada" : `${all.length} hechos con cita comprobada${dated.length > 1 ? ", en orden" : ""}`}</p>
       {all.length > 1 && dated.length < 2 && <p className="ui muted mt-1 text-sm" data-testid="journey-unordered">Las fuentes no dan fechas, así que no están en orden cronológico.</p>}
-      {all.length < FEW && <p className="ui mt-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" data-testid="journey-few">
+      {!whole && all.length < FEW && <p className="ui mt-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" data-testid="journey-few">
         Es muy poco para lo que pides. {packet.dimensions?.published?.mode === "deep" ? "Las obras encontradas no daban para más: prueba con otras palabras." : "Un recorrido largo necesita la investigación Profunda, que lee cientos de obras: pulsa «Investigar de nuevo esta pregunta» y elígela."}</p>}
       <ol className="mt-4 space-y-4 text-left">{all.slice(0, SHOWN).map((c) => {
         const e = c.evidence.find((x) => x.stance === "supports") ?? c.evidence[0];
@@ -51,7 +51,7 @@ function Journey({ packet }: { packet: KnowledgePacket }) {
     </section>);
 }
 
-function Weak({ packet }: { packet: KnowledgePacket }) {
+export function Weak({ packet }: { packet: KnowledgePacket }) {
   const model = packet.dimensions?.llm?.model ?? packet.answer?.model;
   if (!tooSmall(model)) return null;
   return (
@@ -59,22 +59,14 @@ function Weak({ packet }: { packet: KnowledgePacket }) {
       <strong>Léelo con cautela.</strong> Las obras las leyó un modelo muy pequeño ({model}). Las citas entre comillas son auténticas, pero puede haberlas traducido o interpretado mal, incluso al revés.</p>);
 }
 
-export function AnswerCard({ packet }: { packet: KnowledgePacket }) {
-  if (packet.dimensions?.question?.wide ?? asksForJourney(packet.question)) {
-    const a = packet.answer, useful = !!a && (!!a.science.datum || a.others.length > 0);
-    return <><Weak packet={packet} /><Journey packet={packet} />{useful && <DatumCard packet={packet} />}</>;
-  }
-  return <><Weak packet={packet} /><DatumCard packet={packet} /></>;
-}
-
-function DatumCard({ packet }: { packet: KnowledgePacket }) {
+export function DatumCard({ packet }: { packet: KnowledgePacket }) {
   const a = packet.answer;
   if (!a) return null;
   // Resultados antiguos podían quedarse en «…que documentan:» sin decir qué
   const cut = a.science.explanation.trimEnd().endsWith(":");
   const quotes = cut ? packet.claims.filter((c) => a.science.claim_ids.includes(c.id)).flatMap((c) => c.evidence.slice(0, 1)) : [];
   return (
-    <section className="card mx-auto mt-8 max-w-4xl p-6" data-testid="answer">
+    <section className="card mx-auto mt-8 max-w-4xl p-6" data-testid="science">
       <p className="ui accent text-sm font-semibold uppercase tracking-[0.14em]">Qué dice la ciencia</p>
       {a.science.datum
         ? <>

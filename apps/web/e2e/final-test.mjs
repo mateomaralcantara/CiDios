@@ -41,7 +41,7 @@ check("Costes consultables", run.costs.length >= 14, `${run.costs.length} asient
 // 2. Experiencia
 await page.getByTestId("open-experience").click();
 await page.waitForURL("**/experiencias/**");
-const expId = page.url().split("/experiencias/")[1];
+const expId = page.url().split("/experiencias/")[1].split("#")[0];
 await page.getByTestId("timeline-event").first().waitFor();
 const exp = await (await fetch(`${API}/v1/experiences/${expId}`, { headers: { Authorization: `Bearer ${token}` } })).json();
 const spec = exp.experience_spec, packet = exp.knowledge_packet;

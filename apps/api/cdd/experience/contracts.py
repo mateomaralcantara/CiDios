@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PACKET_VERSION = "1.4.0"
+PACKET_VERSION = "1.5.0"
 SPEC_VERSION = "1.0.0"
 
 
@@ -137,6 +137,8 @@ class Answer(_M):
     """Respuesta directa a la pregunta. Cada punto se apoya en afirmaciones del paquete."""
     science: AnswerPoint
     others: list[AnswerPoint] = []
+    text: str = ""                       # la respuesta contada de corrido, como la daría un buen profesor
+    text_claim_ids: list[str] = []
     model: str | None = None             # None = elegida sin modelo de lenguaje
 
 
@@ -223,6 +225,23 @@ class Scene(_M):
     claim_ids: list[str] = []
 
 
+class PersonRecord(_M):
+    """Ficha pública de Wikidata (CC0). No es un hecho comprobado de la investigación."""
+    who: str = ""
+    born: str = ""
+    died: str = ""
+    url: str
+    article: str = ""
+
+
+class Person(_M):
+    name: str
+    who: str = ""
+    text: str = ""
+    claim_ids: list[str]
+    record: PersonRecord | None = None
+
+
 class Review(_M):
     verdict: str
     headline: CouncilPoint | None = None
@@ -238,6 +257,7 @@ class Studio(_M):
     atlas: list[AtlasPlace] = []
     games: list[Game] = []
     images: list[FreeImage] = []
+    people: list[Person] = []
     narration: list[Scene] = []
     language: dict = {}                  # lectura fácil, inglés y nivel de lectura del texto final
     review: Review | None = None
@@ -271,12 +291,16 @@ def packet_hash(packet: KnowledgePacket) -> str:
     data = packet.model_dump(exclude={"sha256"})
     if data["answer"] is None:           # los paquetes anteriores a la versión 1.2 conservan su hash
         del data["answer"]
+    elif not data["answer"]["text"]:     # ídem con los anteriores a la 1.5
+        del data["answer"]["text"], data["answer"]["text_claim_ids"]
     if data["council"] is None:          # ídem con los anteriores a la 1.3
         del data["council"]
     elif not data["council"]["defenses"]:
         del data["council"]["defenses"]
     if data["studio"] is None:           # ídem con los anteriores a la 1.4
         del data["studio"]
+    elif not data["studio"]["people"]:
+        del data["studio"]["people"]
     return canonical_sha256(data)
 
 

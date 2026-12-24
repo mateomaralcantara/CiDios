@@ -32,6 +32,8 @@ def test_every_new_agent_leaves_its_work_in_the_packet(owner, deep_env):  # noqa
     assert ops["licenses"]["works_by_license"] and ops["identifiers"]["distinct_works"] >= 1
     # El párrafo, la cifra y la traducción inventados no llegan
     assert len(s["story"]["paragraphs"]) == 3 and "5000" not in str(s["story"])
+    assert packet["answer"]["text"] == "La explicación ha cambiado con el tiempo.\n\nHoy se sigue estudiando." and packet["answer"]["text_claim_ids"]
+    assert s["people"] == []                                  # una persona que los hechos no nombran no tiene biografía
     assert s["language"]["easy"] and s["language"]["english"] == ""
     assert s["review"]["verdict"] == "Responde en parte" and s["review"]["missing"] == ["Qué opinan hoy."] and s["review"]["headline"]
     assert [d["kind"] for d in packet["council"]["defenses"]] == ["La explicación antigua"]

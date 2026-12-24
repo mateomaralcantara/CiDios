@@ -25,6 +25,8 @@ def to_markdown(packet: dict[str, Any], spec: dict[str, Any]) -> str:
     order += [c["id"] for c in packet["claims"] if c["id"] not in order]
     refs: dict[str, str] = {}
     if answer := packet.get("answer"):
+        if answer.get("text"):
+            out += ["## Respuesta", "", answer["text"], ""]
         out += ["## Qué dice la ciencia", ""]
         if answer["science"]["datum"]:
             if not answer["science"].get("exact", True):

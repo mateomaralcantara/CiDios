@@ -85,7 +85,7 @@ def _answer(ctx: AgentContext, question: str, claims: list[dict[str, Any]], kept
     raw = (ctx.deps.get("answer") or {}).get("answer")
     answer = Answer.model_validate(raw) if raw else None
     points = [answer.science, *answer.others] if answer else []
-    if answer is None or any(set(p.claim_ids) - kept for p in points):
+    if answer is None or any(set(p.claim_ids) - kept for p in points) or set(answer.text_claim_ids) - kept:
         return without_model(question, [c for c in claims if c["id"] in kept])
     return answer
 

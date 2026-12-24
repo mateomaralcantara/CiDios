@@ -152,6 +152,9 @@ def council_reply(body):
                 + [{"claims": [seen[0][0]], "text": "Había 5000 personas en la sala."}]}
     if "easy" in asked:
         return {"easy": "La explicación ha cambiado muchas veces.", "english": "There were 98765 theories."}
+    if "people" in asked:
+        a, _, y = seen[0]
+        return {"people": [{"claims": [a], "name": "Aristarco Inventado", "who": "Nadie", "text": "No aparece en los hechos."}]}
     if "verdict" in asked:
         return {"verdict": "en_parte", "headline": {"claims": [seen[0][0]], "text": "La explicación ha cambiado con el tiempo."}, "missing": ["Qué opinan hoy.", "Los 333 autores."]}
     if "tensions" in asked:
@@ -183,7 +186,8 @@ def handler(req: httpx.Request) -> httpx.Response:
         data = {"subquestions": [{"question": f"Subpregunta {i}", "queries_en": [f"universe origin cosmology {w}"], "queries_es": []}
                                  for i, w in enumerate(["history", "origin", "cosmology"])]}
     elif "science" in body["generationConfig"]["responseSchema"]["properties"]:
-        data = {"science": {"datum": "", "explanation": "Hay varias explicaciones.", "certainty": "none", "claims": ["A1"]}, "others": []}
+        data = {"science": {"datum": "", "explanation": "Hay varias explicaciones.", "certainty": "none", "claims": ["A1"]}, "others": [],
+                "plain": {"claims": ["A1", "A999"], "text": "La explicación ha cambiado con el tiempo (A1).\n\nHubo 8642 teorías. Hoy se sigue estudiando."}}
     elif council := council_reply(body):
         data = council
     else:

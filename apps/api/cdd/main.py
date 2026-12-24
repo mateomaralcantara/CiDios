@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .api.debates import router as debates
 from .api.v1 import admin, review, router
 from .config import get_settings
 from .db import DatabaseMisconfigured, DatabaseUnavailable, check_connection, close_pool, get_pool
@@ -114,5 +115,6 @@ app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, al
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
 app.include_router(router)
+app.include_router(debates)
 app.include_router(admin)
 app.include_router(review)

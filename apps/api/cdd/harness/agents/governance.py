@@ -147,7 +147,7 @@ def intent_interpreter(ctx: AgentContext) -> dict[str, Any]:
 
 _EXTRAS = ("repository_connector", "execution_supervisor", "failure_recovery", "license_analyst", "identifier_normalizer", "graph_designer",
            "historical_cartographer", "educational_game_designer", "illustration_director", "historical_scriptwriter", "audio_video_producer",
-           "accessibility_localization", "final_editorial_auditor", "visual_auditor")
+           "accessibility_localization", "final_editorial_auditor", "visual_auditor", "biographer")
 
 
 def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> dict[str, Any]:
@@ -221,7 +221,7 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
                          [keys_of[x] for x in critics] if c == "council_chair" else []),
                      "input": {"question": prompt, "council": council if deep else council[:1], "optional": True},
                      "completion_criteria": BY_CODE[c].mission} for c in critics + chair + auditor]
-    base, ai = {"question": prompt, "wide": wide, "ai": has_llm and deep, "optional": True}, has_llm and deep
+    base, ai = {"question": prompt, "wide": wide, "ai": has_llm and deep, "lookup": bool(s.connectors_enabled), "optional": True}, has_llm and deep
     said = [k for k, on in (("answer", has_llm), ("council_chair", bool(chair))) if on]
     workshop: list[dict[str, Any]] = []
 
@@ -237,6 +237,8 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
     add("studio_games", "educational_game_designer", [])
     add("studio_images", "illustration_director", ["studio_atlas"], bool(s.connectors_enabled) and s.free_images)
     add("studio_story", "historical_scriptwriter", ["council_chair"], ai)
+    lookup = bool(s.connectors_enabled) and s.biography_lookup
+    add("studio_people", "biographer", [], ai or lookup)
     add("studio_audio", "audio_video_producer", ["studio_story", "council_chair"])
     add("studio_language", "accessibility_localization", ["answer", "council_chair"])
     add("studio_review", "final_editorial_auditor", ["answer", "council_chair"])

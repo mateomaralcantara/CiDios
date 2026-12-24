@@ -15,6 +15,19 @@
           "title": "Others",
           "type": "array"
         },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_claim_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Text Claim Ids",
+          "type": "array"
+        },
         "model": {
           "anyOf": [
             {
@@ -1073,6 +1086,84 @@
       "title": "PacketClaim",
       "type": "object"
     },
+    "Person": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "who": {
+          "default": "",
+          "title": "Who",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Claim Ids",
+          "type": "array"
+        },
+        "record": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PersonRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "claim_ids"
+      ],
+      "title": "Person",
+      "type": "object"
+    },
+    "PersonRecord": {
+      "additionalProperties": false,
+      "description": "Ficha pública de Wikidata (CC0). No es un hecho comprobado de la investigación.",
+      "properties": {
+        "who": {
+          "default": "",
+          "title": "Who",
+          "type": "string"
+        },
+        "born": {
+          "default": "",
+          "title": "Born",
+          "type": "string"
+        },
+        "died": {
+          "default": "",
+          "title": "Died",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "article": {
+          "default": "",
+          "title": "Article",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "PersonRecord",
+      "type": "object"
+    },
     "PerspectiveItem": {
       "additionalProperties": false,
       "properties": {
@@ -1277,6 +1368,14 @@
           "title": "Images",
           "type": "array"
         },
+        "people": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Person"
+          },
+          "title": "People",
+          "type": "array"
+        },
         "narration": {
           "default": [],
           "items": {
@@ -1310,7 +1409,7 @@
   "additionalProperties": false,
   "properties": {
     "packet_version": {
-      "default": "1.4.0",
+      "default": "1.5.0",
       "title": "Packet Version",
       "type": "string"
     },
@@ -1443,6 +1542,6 @@
   ],
   "title": "KnowledgePacket",
   "type": "object",
-  "$id": "https://cienciaydios.org/contracts/knowledge-packet/1.4.0",
-  "x-version": "1.4.0"
+  "$id": "https://cienciaydios.org/contracts/knowledge-packet/1.5.0",
+  "x-version": "1.5.0"
 }

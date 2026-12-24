@@ -2,7 +2,7 @@
 
 Generado con `python -m cdd.export_agents`. No editar a mano.
 
-62 agentes: **62 trabajan ya** (de ellos 31 especialistas) y 0 están solo diseñados; el planificador nunca asigna un agente que no exista de verdad.
+63 agentes: **63 trabajan ya** (de ellos 31 especialistas) y 0 están solo diseñados; el planificador nunca asigna un agente que no exista de verdad.
 
 Los especialistas comparten el mismo programa de lectura. Lo que cambia es su criterio: las skills que se añaden a sus instrucciones, los términos con que buscan y los catálogos que consultan. Las skills no contienen hechos: los hechos salen siempre de una obra, con cita literal.
 
@@ -85,7 +85,7 @@ La investigación Rápida usa solo al especialista que dirige.
 | 26 | **Concordia** | Analista de consensos y desacuerdos (`consensus_analyst`) | Agrupa hechos repetidos y mide la evidencia a favor y en contra. | programadas: evidence.read | trabaja |
 | 27 | **Berea** | Verificador de citas (`citation_verifier`) | Comprueba cada cita, letra por letra, contra su fuente. | programadas: evidence.read, evidence.verify | trabaja |
 | 28 | **Temis** | Auditor de imparcialidad (`impartiality_auditor`) | Mide si alguna disciplina, obra o postura pesa demasiado. | programadas: evidence.read | trabaja |
-| 62 | **Nous** | Presidencia del Consejo (`council_chair`) | Reúne las voces del Consejo: acuerdos, choques y lo que no se sabe. | [Síntesis de disciplinas](../apps/api/cdd/harness/skills/sintesis.md), [Análisis de argumentos](../apps/api/cdd/harness/skills/analisis-argumentos.md) | trabaja |
+| 62 | **Nous** | Presidencia del Consejo (`council_chair`) | Reúne las voces del Consejo: acuerdos, choques y lo que no se sabe. | [Síntesis de disciplinas](../apps/api/cdd/harness/skills/sintesis.md), [Análisis de argumentos](../apps/api/cdd/harness/skills/analisis-argumentos.md), [Arte del debate](../apps/api/cdd/harness/skills/debate.md) | trabaja |
 
 ## V-Producción de experiencias
 
@@ -99,6 +99,7 @@ La investigación Rápida usa solo al especialista que dirige.
 | 34 | **Nexo** | Diseñador de gráficos y grafos (`graph_designer`) | Dibuja qué nombres aparecen juntos en los hechos. | programadas: evidence.read | trabaja |
 | 35 | **Iris** | Director de ilustraciones (`illustration_director`) | Busca fotografías libres de los lugares, con autor y licencia. | programadas: connectors.query | trabaja |
 | 36 | **Orfeo** | Productor de audio y video (`audio_video_producer`) | Monta una presentación narrada con voz, texto e imágenes. | programadas: evidence.read | trabaja |
+| 63 | **Plutarco** | Biógrafo (`biographer`) | Cuenta quiénes son las personas que nombran los hechos. | [Biografía](../apps/api/cdd/harness/skills/biografia.md) | trabaja |
 
 ## VI-Calidad
 
@@ -111,7 +112,7 @@ La investigación Rápida usa solo al especialista que dirige.
 
 ## Skills
 
-44 archivos en `apps/api/cdd/harness/skills`. Editar uno cambia cómo trabaja el agente.
+46 archivos en `apps/api/cdd/harness/skills`. Editar uno cambia cómo trabaja el agente.
 
 | Skill | Clase | Catálogos |
 |---|---|---|
@@ -119,11 +120,13 @@ La investigación Rápida usa solo al especialista que dirige.
 | Antropología y sociología de la religión (`antropologia-sociologia`) | Disciplina | openalex, crossref |
 | Arqueología (`arqueologia`) | Disciplina | openalex, crossref |
 | Literatura, arte y símbolos (`arte-literatura`) | Disciplina | openalex, crossref |
+| Biografía (`biografia`) | Método | — |
 | Biología evolutiva y origen de la vida (`biologia-evolutiva`) | Disciplina | openalex, europepmc, crossref |
 | Coherencia lógica (`contradicciones`) | Control | — |
 | Cosmología y astrofísica (`cosmologia`) | Disciplina | openalex, arxiv, crossref |
 | Crítica de fuentes (`critica-fuentes`) | Método | — |
 | Datación rigurosa (`datacion`) | Método | — |
+| Arte del debate (`debate`) | Método | — |
 | Defensa de la minoría (`defensa`) | Control | — |
 | Derecho y pensamiento político (`derecho-politica`) | Disciplina | openalex, crossref |
 | Estadística y diseño de estudios (`estadistica`) | Disciplina | openalex, arxiv, europepmc |

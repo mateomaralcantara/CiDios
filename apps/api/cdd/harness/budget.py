@@ -30,6 +30,30 @@ def _spent(conn: Connection, where: str, args: tuple, period: str) -> Decimal:
     return conn.execute(sql, args).fetchone()["s"]
 
 
+def over_limits(conn: Connection, *, user_id: str, estimate: Decimal, provider: str, limits: dict[str, Any] | None = None) -> str | None:
+    """Motivo por el que un gasto superaría los límites diarios o mensuales, o None. Sirve también para lo que no es una investigación."""
+    limits = {} if limits is None else limits
+    for period in ("daily", "monthly"):
+        p = _policy(conn, "user", user_id, period)
+        if p:
+            s = _spent(conn, "user_id=%s", (user_id,), period)
+            limits[f"user_{period}"] = {"limit": str(p["limit_usd"]), "spent": str(s)}
+            if s + estimate > p["limit_usd"]:
+                return f"Límite {period} del usuario alcanzado"
+        g = _policy(conn, "global", "*", period)
+        if g:
+            s = _spent(conn, "true", (), period)
+            limits[f"global_{period}"] = {"limit": str(g["limit_usd"]), "spent": str(s)}
+            if s + estimate > g["limit_usd"]:
+                return f"Presupuesto global {period} agotado"
+        pr = _policy(conn, "provider", provider, period)
+        if pr:
+            s = _spent(conn, "provider=%s", (provider,), period)
+            if s + estimate > pr["limit_usd"]:
+                return f"Límite {period} del proveedor {provider} alcanzado"
+    return None
+
+
 def check(conn: Connection, *, run: dict, agent: dict, estimate: Decimal, provider: str = "local") -> BudgetDecision:
     estimate = Decimal(estimate)
     limits: dict[str, Any] = {}
@@ -39,24 +63,9 @@ def check(conn: Connection, *, run: dict, agent: dict, estimate: Decimal, provid
     agent_spent = _spent(conn, "run_id=%s and agent_code=%s", (run["id"], agent["code"]), "per_run")
     if agent_spent + estimate > Decimal(agent["max_cost_per_run_usd"]):
         return BudgetDecision(False, f"Tope del agente {agent['code']} por investigación alcanzado")
-    for period in ("daily", "monthly"):
-        p = _policy(conn, "user", str(run["owner_id"]), period)
-        if p:
-            s = _spent(conn, "user_id=%s", (run["owner_id"],), period)
-            limits[f"user_{period}"] = {"limit": str(p["limit_usd"]), "spent": str(s)}
-            if s + estimate > p["limit_usd"]:
-                return BudgetDecision(False, f"Límite {period} del usuario alcanzado", limits=limits)
-        g = _policy(conn, "global", "*", period)
-        if g:
-            s = _spent(conn, "true", (), period)
-            limits[f"global_{period}"] = {"limit": str(g["limit_usd"]), "spent": str(s)}
-            if s + estimate > g["limit_usd"]:
-                return BudgetDecision(False, f"Presupuesto global {period} agotado", limits=limits)
-        pr = _policy(conn, "provider", provider, period)
-        if pr:
-            s = _spent(conn, "provider=%s", (provider,), period)
-            if s + estimate > pr["limit_usd"]:
-                return BudgetDecision(False, f"Límite {period} del proveedor {provider} alcanzado", limits=limits)
+    refusal = over_limits(conn, user_id=str(run["owner_id"]), estimate=estimate, provider=provider, limits=limits)
+    if refusal:
+        return BudgetDecision(False, refusal, limits=limits)
     return BudgetDecision(True, "Dentro de presupuesto", limits=limits)
 
 
@@ -87,7 +96,7 @@ def approval_threshold(conn: Connection) -> Decimal:
     return Decimal(p["auto_approve_below_usd"]) if p else Decimal("0.50")
 
 
-def record(conn: Connection, *, run_id: str, user_id: str, agent_code: str | None, kind: str, amount: Decimal,
+def record(conn: Connection, *, run_id: str | None, user_id: str, agent_code: str | None, kind: str, amount: Decimal,
            provider: str = "local", model: str = "deterministic", input_tokens: int = 0, output_tokens: int = 0,
            cache_hit: bool = False, note: str = "", apply_to_run: bool = True) -> None:
     conn.execute(

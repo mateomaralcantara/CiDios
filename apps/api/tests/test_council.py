@@ -136,7 +136,7 @@ def test_deep_run_deliberates(deep_env, owner):  # noqa: F811
     run_id, state = dr.run_deep(owner)
     packet, _, run, ledger = dr.packet_of(run_id)
     c = packet["council"]
-    assert state == "READY" and run["spent_usd"] == ledger and packet["packet_version"] == "1.4.0"
+    assert state == "READY" and run["spent_usd"] == ledger and packet["packet_version"] == "1.5.0"
     assert len(c["members"]) == 4 and c["members"][0]["name"] == "Urania" and dr.State.critics
     working = [m for m in c["members"] if m["claims"]]
     assert len(working) >= 3 and {v["author"] for v in c["views"]} == {m["code"] for m in working}
@@ -193,7 +193,7 @@ def test_existing_local_database_is_updated_without_losing_data():
         conn.execute("alter table public.agent_definitions drop constraint agent_definitions_number_check")
         conn.execute("alter table public.agent_definitions add constraint agent_definitions_number_check check (number between 1 and 40)")
         conn.execute("insert into public.topics (slug, title, summary, sort_order) values ('mio','Mío','x',99)")
-    assert update_local(url) == ["agent_council"] and update_local(url) == []
+    assert update_local(url) == ["agent_council", "debates"] and update_local(url) == []
     with psycopg.connect(url, autocommit=True) as conn:
         from psycopg.rows import dict_row
 
