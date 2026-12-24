@@ -82,6 +82,9 @@ class Settings(BaseSettings):
     # --- Fuentes externas (dimensiones 1 y 2) ---
     connectors_enabled: Annotated[list[str], NoDecode] = ["openalex", "crossref", "europepmc", "arxiv"]
     connector_timeout_s: float = 20.0
+    # Bibliotecas que Puente añade a las anteriores cuando la búsqueda externa está activa
+    bridge_libraries: Annotated[list[str], NoDecode] = ["doaj", "hal", "datacite", "wikisource"]
+    free_images: bool = True                    # fotografías libres de Wikimedia Commons
     openalex_api_key: str = Field(default="", repr=False)   # gratuita: https://openalex.org (Authorization: Bearer)
     contact_email: str = ""                                  # tu correo para el «polite pool» de Crossref/OpenAlex (opcional)
     contact_agent: str = "CienciaYDios/0.2 (research platform)"
@@ -118,7 +121,12 @@ class Settings(BaseSettings):
             return value.strip().strip('"').strip("'").strip()
         return value
 
-    @field_validator("cors_origins", "connectors_enabled", mode="before")
+    @property
+    def libraries(self) -> list[str]:
+        """Todas las bibliotecas en uso. Con la búsqueda externa apagada, ninguna."""
+        return list(dict.fromkeys([*self.connectors_enabled, *self.bridge_libraries])) if self.connectors_enabled else []
+
+    @field_validator("cors_origins", "connectors_enabled", "bridge_libraries", mode="before")
     @classmethod
     def _split_lists(cls, value: object) -> object:
         return _as_list(value)

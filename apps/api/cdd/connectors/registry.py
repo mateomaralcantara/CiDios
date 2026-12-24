@@ -2,15 +2,17 @@ from __future__ import annotations
 
 from .arxiv import ArxivConnector
 from .base import Connector
+from .bridge import DataCiteConnector, DoajConnector, HalConnector, WikisourceConnector
 from .crossref import CrossrefConnector
 from .europepmc import EuropePMCConnector
 from .openalex import OpenAlexConnector
 
 CONNECTORS: dict[str, type[Connector]] = {"openalex": OpenAlexConnector, "crossref": CrossrefConnector,
-                                          "europepmc": EuropePMCConnector, "arxiv": ArxivConnector}
+                                          "europepmc": EuropePMCConnector, "arxiv": ArxivConnector,
+                                          "doaj": DoajConnector, "hal": HalConnector, "datacite": DataCiteConnector,
+                                          "wikisource": WikisourceConnector}
 # Diseñados, no implementados todavía (ver docs/ROADMAP.md)
-PLANNED = ["pubmed", "stanford_encyclopedia", "nasa_ads", "esa", "institutional_repositories",
-           "museum_archives", "manuscript_collections", "digital_libraries"]
+PLANNED = ["pubmed", "stanford_encyclopedia", "nasa_ads", "esa", "museum_archives", "manuscript_collections"]
 
 # Qué repositorios consultar según el área (dimensión 1). OpenAlex es transversal a todas.
 AREA_SOURCES: dict[str, list[str]] = {

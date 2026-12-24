@@ -2,7 +2,7 @@
 import Link from "next/link";
 import type { CouncilPoint, KnowledgePacket } from "@/lib/types";
 
-function Sources({ point, packet }: { point: CouncilPoint; packet: KnowledgePacket }) {
+export function Sources({ point, packet }: { point: CouncilPoint; packet: KnowledgePacket }) {
   const cited = packet.claims.filter((c) => point.claim_ids.includes(c.id));
   if (!cited.length) return null;
   return (
@@ -55,6 +55,7 @@ export function CouncilCard({ packet }: { packet: KnowledgePacket }) {
       <Points id="council-agreements" title="En qué coinciden" items={c.agreements} packet={packet} />
       <Points id="council-tensions" title="En qué chocan" items={c.tensions} packet={packet} />
       <Points id="council-objections" title="Qué se les puede objetar" items={c.objections} packet={packet} />
+      <Points id="council-defenses" title="La postura menos atendida, bien defendida" items={c.defenses ?? []} packet={packet} />
       {!!c.balance.notes?.length && <div className="mt-6"><h3 className="text-lg font-semibold">Equilibrio de las fuentes</h3>
         <ul className="ui mt-2 list-disc pl-5 text-sm">{c.balance.notes.map((n) => <li key={n}>{n}</li>)}</ul></div>}
       {spoke && <p className="ui muted mt-6 text-xs">Análisis hecho por IA ({c.model ?? "modelo no indicado"}) solo sobre los hechos citados. Es una lectura de las fuentes, no una fuente.

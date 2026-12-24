@@ -28,7 +28,7 @@ ciencia-de-dios/  (este repositorio)
 POST /v1/investigations
   └─ Identity & Policy Engine (authorize) ── CREATED → AUTHORIZED
        └─ cola Postgres (queued) ── Worker (hilo en la API o `python -m cdd.worker`)
-            ├─ DAG de arranque (LangGraph): intent → plan → budget          → PLANNED
+            ├─ DAG de arranque (LangGraph): intent → route → plan → budget  → PLANNED
             │     ├─ ¿supera presupuesto? → BUDGET_EXHAUSTED
             │     └─ ¿supera umbral de aprobación? → AWAITING_APPROVAL
             └─ DAG de investigación (LangGraph, ramas paralelas reales)

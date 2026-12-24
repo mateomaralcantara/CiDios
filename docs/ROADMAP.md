@@ -10,7 +10,7 @@
 - Revisión experta del corpus semilla (`review_status=reviewed`) con flujo `review_requests`/`expert_reviews`.
 
 ## Fase 3: contraste y calidad
-- Agentes #23 (lógica), #24 (escéptico metodológico), #25 (defensor de hipótesis), #28 (auditor de imparcialidad).
+- ✅ Agentes #23 (lógica), #24 (escéptico metodológico), #25 (defensor de hipótesis), #28 (auditor de imparcialidad).
 - Evaluación continua (`evaluation_runs`): exactitud de citas, cobertura, sesgo y accesibilidad (#39).
 - Limitación de tasa y tokens de corta duración para SSE.
 

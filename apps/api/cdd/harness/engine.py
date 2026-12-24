@@ -30,14 +30,39 @@ from ..experience.contracts import canonical_sha256
 from ..security.injection import scan
 from . import budget
 from .agents.bibliography import provenance_auditor
-from .agents.deliberation import council_chair, impartiality_auditor, logic_analyst, methodological_skeptic
+from .agents.deliberation import (
+    accessibility_localization,
+    council_chair,
+    final_editorial_auditor,
+    historical_scriptwriter,
+    hypothesis_advocate,
+    impartiality_auditor,
+    logic_analyst,
+    methodological_skeptic,
+)
 from .agents.discovery import bibliographic_discoverer
 from .agents.epistemic import citation_verifier, consensus_analyst
 from .agents.experience import pedagogical_architect, timeline_director
 from .agents.extraction import area_specialist
-from .agents.governance import budget_custodian, dag_planner, intent_interpreter, model_router
+from .agents.governance import budget_custodian, dag_planner, intent_interpreter
 from .agents.library import universal_librarian
+from .agents.operations import (
+    execution_supervisor,
+    failure_recovery,
+    identifier_normalizer,
+    license_analyst,
+    model_router,
+    repository_connector,
+    visual_auditor,
+)
 from .agents.quality import contract_validator
+from .agents.studio import (
+    audio_video_producer,
+    educational_game_designer,
+    graph_designer,
+    historical_cartographer,
+    illustration_director,
+)
 from .context import AgentContext, NoEvidence, log_event
 from .registry import SPECIALIST_CODES
 from .states import MAIN_CHAIN, TERMINAL, assert_transition
@@ -50,14 +75,21 @@ AGENT_FUNCTIONS = {
     "bibliographic_discoverer": bibliographic_discoverer, "provenance_auditor": provenance_auditor,
     "model_router": model_router,
     "methodological_skeptic": methodological_skeptic, "logic_analyst": logic_analyst, "impartiality_auditor": impartiality_auditor,
-    "council_chair": council_chair,
+    "council_chair": council_chair, "hypothesis_advocate": hypothesis_advocate, "historical_scriptwriter": historical_scriptwriter,
+    "accessibility_localization": accessibility_localization, "final_editorial_auditor": final_editorial_auditor,
+    "execution_supervisor": execution_supervisor, "failure_recovery": failure_recovery, "repository_connector": repository_connector,
+    "license_analyst": license_analyst, "identifier_normalizer": identifier_normalizer, "visual_auditor": visual_auditor,
+    "graph_designer": graph_designer, "historical_cartographer": historical_cartographer, "educational_game_designer": educational_game_designer,
+    "illustration_director": illustration_director, "audio_video_producer": audio_video_producer,
     **{code: area_specialist for code in SPECIALIST_CODES},
 }
 
 BOOTSTRAP = [
     {"key": "intent", "agent": "intent_interpreter", "phase": "AUTHORIZED", "depends_on": [],
      "completion_criteria": "Intención estructurada"},
-    {"key": "plan", "agent": "dag_planner", "phase": "AUTHORIZED", "depends_on": ["intent"],
+    {"key": "route", "agent": "model_router", "phase": "AUTHORIZED", "depends_on": ["intent"],
+     "completion_criteria": "Modelo elegido y comprobado"},
+    {"key": "plan", "agent": "dag_planner", "phase": "AUTHORIZED", "depends_on": ["intent", "route"],
      "completion_criteria": "DAG con criterios de terminación"},
     {"key": "budget", "agent": "budget_custodian", "phase": "PLANNED", "depends_on": ["plan"],
      "completion_criteria": "Estimación y decisión presupuestaria"},
@@ -115,7 +147,7 @@ def _insert_tasks(conn, run_id: str, tasks: list[dict[str, Any]], extra_input: d
 
 
 # Cámbialo cuando cambie la forma de investigar: así no se reutilizan resultados de un plan anterior
-PLAN_VERSION = "4"
+PLAN_VERSION = "5"
 
 
 def create_investigation(p: Principal, prompt: str, preferences: dict[str, Any] | None = None,
@@ -421,10 +453,8 @@ def process_run(run_id: str) -> str:
     if run["state"] in TERMINAL or run["state"] in ("READY", "PARTIAL"):
         return run["state"]
     try:
-        _run_graph(run_id, ["intent", "plan", "budget"])
-        with service_tx() as conn:
-            planned = conn.execute("select count(*) as n from public.harness_tasks where run_id=%s", (run_id,)).fetchone()["n"] > 3
-        if not planned:
+        _run_graph(run_id, [t["key"] for t in BOOTSTRAP])
+        if not _research_keys(run_id):
             if not _materialize_plan(run_id):
                 return _state(run_id)
         elif _state(run_id) in ("AUTHORIZED", "PLANNED") and not _budget_gate(run_id):

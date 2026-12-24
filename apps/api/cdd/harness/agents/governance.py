@@ -145,6 +145,11 @@ def intent_interpreter(ctx: AgentContext) -> dict[str, Any]:
     return {"intent": intent}
 
 
+_EXTRAS = ("repository_connector", "execution_supervisor", "failure_recovery", "license_analyst", "identifier_normalizer", "graph_designer",
+           "historical_cartographer", "educational_game_designer", "illustration_director", "historical_scriptwriter", "audio_video_producer",
+           "accessibility_localization", "final_editorial_auditor", "visual_auditor")
+
+
 def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> dict[str, Any]:
     if spans_bible_history(prompt, intent["topic"]):
         groups = [(name, qs) for name, qs in _BIBLE_ERAS]
@@ -152,6 +157,7 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
         groups = [("general", _matching_queries(prompt) if intent["topic"] == "biblia-manuscritos-critica-textual" else [])]
     tasks: list[dict[str, Any]] = []
     acq_keys = []
+    working = [c for c in _EXTRAS if c in operational]      # imprescindibles no son: si uno está apagado, el resto sigue
     for name, qs in groups:
         key = f"acquire_{name}"
         acq_keys.append(key)
@@ -168,7 +174,11 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
     engine, wide = intent.get("engine"), bool(intent.get("wide"))
     deep = intent.get("search_mode") == "deep" and bool(s.connectors_enabled)
     if s.connectors_enabled:
-        tasks.append({"key": "acquire_published", "agent": "bibliographic_discoverer", "phase": "ACQUIRING", "depends_on": [],
+        if "repository_connector" in working:
+            tasks.append({"key": "bridge", "agent": "repository_connector", "phase": "ACQUIRING", "depends_on": [],
+                          "input": {"topic": intent["topic"], "council": council if deep else council[:1]}, "completion_criteria": BY_CODE["repository_connector"].mission})
+        tasks.append({"key": "acquire_published", "agent": "bibliographic_discoverer", "phase": "ACQUIRING",
+                      "depends_on": ["bridge"] if "repository_connector" in working else [],
                       "input": {"mode": "deep" if deep else "published", "engine": engine, "question": prompt, "topic": intent["topic"], "wide": wide,
                                 "council": council if deep else council[:1], "seats": seats if deep else []},
                       "completion_criteria": "Obras publicadas del área incorporadas con procedencia, o ausencia documentada"})
@@ -194,18 +204,45 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
                       "input": {"question": prompt, "topic": intent["topic"], "engine": engine, "wide": wide},
                       "completion_criteria": "Afirmaciones propuestas con citas literales verificadas"})
         analysis_deps.append("extract")
+    if has_llm and {"execution_supervisor", "failure_recovery"} <= set(working):
+        tasks += [{"key": "supervise", "agent": "execution_supervisor", "phase": "ANALYZING", "depends_on": [k for k in analysis_deps if k.startswith("extract")],
+                   "input": {}, "completion_criteria": BY_CODE["execution_supervisor"].mission},
+                  {"key": "extract_recovery", "agent": "failure_recovery", "phase": "ANALYZING", "depends_on": [*acq_keys, "supervise"],
+                   "input": {"question": prompt, "optional": True}, "completion_criteria": BY_CODE["failure_recovery"].mission}]
+        analysis_deps.append("extract_recovery")
     # El Consejo delibera después de verificar: dos críticas independientes y una presidencia que las reúne
-    critics = [c for c in ("methodological_skeptic", "logic_analyst") if c in operational] if has_llm and deep else []
+    critics = [c for c in ("methodological_skeptic", "logic_analyst", "hypothesis_advocate") if c in operational] if has_llm and deep else []
     chair = ["council_chair"] if has_llm and deep and "council_chair" in operational else []
     auditor = ["impartiality_auditor"] if "impartiality_auditor" in operational else []
-    keys_of = {"methodological_skeptic": "council_skeptic", "logic_analyst": "council_logic", "council_chair": "council_chair",
+    keys_of = {"methodological_skeptic": "council_skeptic", "logic_analyst": "council_logic", "hypothesis_advocate": "council_advocate", "council_chair": "council_chair",
                "impartiality_auditor": "council_balance"}
     checked = ["verify", "bibliography"]
     deliberation = [{"key": keys_of[c], "agent": c, "phase": "VERIFYING", "depends_on": checked + (
                          [keys_of[x] for x in critics] if c == "council_chair" else []),
                      "input": {"question": prompt, "council": council if deep else council[:1], "optional": True},
                      "completion_criteria": BY_CODE[c].mission} for c in critics + chair + auditor]
-    extra_package_deps = [k for k in analysis_deps if k in ("acquire_published", "acquire_experts") or k.startswith("extract")]
+    base, ai = {"question": prompt, "wide": wide, "ai": has_llm and deep, "optional": True}, has_llm and deep
+    said = [k for k, on in (("answer", has_llm), ("council_chair", bool(chair))) if on]
+    workshop: list[dict[str, Any]] = []
+
+    def add(key: str, agent: str, needs: list[str], when: bool = True) -> None:
+        ready = {t["key"] for t in workshop}
+        if when and agent in working:
+            workshop.append({"key": key, "agent": agent, "phase": "VERIFYING", "input": base, "completion_criteria": BY_CODE[agent].mission,
+                             "depends_on": checked + [n for n in needs if n in said or n in ready]})
+    add("licenses", "license_analyst", [])
+    add("identifiers", "identifier_normalizer", [])
+    add("studio_graph", "graph_designer", [])
+    add("studio_atlas", "historical_cartographer", [])
+    add("studio_games", "educational_game_designer", [])
+    add("studio_images", "illustration_director", ["studio_atlas"], bool(s.connectors_enabled) and s.free_images)
+    add("studio_story", "historical_scriptwriter", ["council_chair"], ai)
+    add("studio_audio", "audio_video_producer", ["studio_story", "council_chair"])
+    add("studio_language", "accessibility_localization", ["answer", "council_chair"])
+    add("studio_review", "final_editorial_auditor", ["answer", "council_chair"])
+    deliberation += workshop
+    extra_package_deps = [k for k in analysis_deps if k in ("acquire_published", "acquire_experts") or k.startswith("extract")] + [
+        t["key"] for t in tasks if t["key"] in ("bridge", "supervise")]
     tasks += [
         {"key": "analyze", "agent": "consensus_analyst", "phase": "ANALYZING", "depends_on": analysis_deps,
          "input": {"mode": "analyze", "topic": intent["topic"]},
@@ -233,6 +270,8 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
         {"key": "render", "agent": renderer, "phase": "RENDERING", "depends_on": ["package"],
          "input": {"modality": intent["modality"], "gamified": intent["modality"] == "gamified_timeline"},
          "completion_criteria": "ExperienceSpec que solo referencia afirmaciones del paquete"},
+        *([{"key": "look", "agent": "visual_auditor", "phase": "QA", "depends_on": ["render", "package"], "input": {},
+            "completion_criteria": BY_CODE["visual_auditor"].mission}] if "visual_auditor" in working else []),
         {"key": "qa", "agent": "contract_validator", "phase": "QA", "depends_on": ["render", "package"], "input": {},
          "completion_criteria": "Todas las comprobaciones de contrato superadas"},
     ]
@@ -244,11 +283,15 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
 
 def dag_planner(ctx: AgentContext) -> dict[str, Any]:
     ctx.tool("plan.build")
-    intent = ctx.deps["intent"]["intent"]
+    intent = {**ctx.deps["intent"]["intent"]}
+    route = ctx.deps.get("route") or {}
+    intent["engine"] = intent.get("engine") or route.get("engine")       # Jano solo cambia de modelo si el previsto no responde
     with service_tx() as conn:
         operational = {r["code"] for r in conn.execute(
             "select code from public.agent_definitions where status='operational' and enabled").fetchall()}
     plan = build_plan(intent, ctx.task_input["prompt"], operational)
+    if route:
+        next(t for t in plan["tasks"] if t["key"] == "package")["depends_on"].append("route")      # el resultado dice qué modelo se usó y por qué
     ctx.log(f"Plan con {len(plan['tasks'])} tareas; adquisición paralela en {len(plan['parallel_groups'][0])} ramas")
     if plan["council"]:
         ctx.log(("El Consejo se reúne: " if len(plan["council"]) > 1 else "Investiga ") + ", ".join(BY_CODE[c].label for c in plan["council"]))
@@ -261,7 +304,8 @@ def budget_custodian(ctx: AgentContext) -> dict[str, Any]:
     with service_tx() as conn:
         costs = {r["code"]: Decimal(r["unit_cost_usd"]) for r in conn.execute(
             "select code, unit_cost_usd from public.agent_definitions").fetchall()}
-        estimate = sum((costs.get(t["agent"], Decimal(0)) for t in plan["tasks"]), Decimal(0))
+        paid = [t for t in plan["tasks"] if t["input"].get("ai", True)]         # sin IA, el agente no gasta
+        estimate = sum((costs.get(t["agent"], Decimal(0)) for t in paid), Decimal(0))
         run = conn.execute("select * from public.harness_runs where id=%s", (ctx.run_id,)).fetchone()
         threshold = budget.approval_threshold(conn)
         ctx.tool("budget.reserve")
@@ -269,14 +313,8 @@ def budget_custodian(ctx: AgentContext) -> dict[str, Any]:
                       note="Estimación del plan completo")
         conn.execute("update public.harness_runs set estimated_usd=%s where id=%s", (estimate, ctx.run_id))
     # La deliberación se omite si no queda dinero: no puede impedir una investigación que sí cabe en el presupuesto
-    needed = estimate - sum((costs.get(t["agent"], Decimal(0)) for t in plan["tasks"] if t["key"].startswith("council_")), Decimal(0))
+    needed = estimate - sum((costs.get(t["agent"], Decimal(0)) for t in paid if t["key"].startswith(("council_", "studio_", "extract_recovery"))), Decimal(0))
     within = Decimal(run["spent_usd"]) + needed <= Decimal(run["budget_usd"])
     requires_approval = estimate > threshold and run["approved_at"] is None
     return {"estimate_usd": str(estimate), "needed_usd": str(needed), "budget_usd": str(run["budget_usd"]), "within_budget": within,
             "requires_approval": requires_approval, "auto_approve_below_usd": str(threshold)}
-
-
-def model_router(ctx: AgentContext) -> dict[str, Any]:
-    ctx.tool("providers.list")
-    prefs = ctx.task_input.get("preferences") or {}
-    return llm.label(prefs.get("search_mode") == "deep", prefs.get("engine"))

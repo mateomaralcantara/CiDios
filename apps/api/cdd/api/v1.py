@@ -641,7 +641,7 @@ def providers(p: Principal = Depends(require_owner)) -> dict[str, Any]:
              "price_usd_per_mtok": {"input": s.gemini_input_usd_per_mtok, "output": s.gemini_output_usd_per_mtok}},
         ],
         "embeddings": {"model": get_embedder().name, "dim": 384, "neural": s.embeddings_provider == "gemini"},
-        "connectors": [{"name": n, "implemented": True, "enabled": n in s.connectors_enabled,
+        "connectors": [{"name": n, "implemented": True, "enabled": n in s.libraries,
                         **({"key_configured": bool(s.openalex_api_key)} if n == "openalex" else {})} for n in CONNECTORS]
                       + [{"name": n, "implemented": False, "enabled": False} for n in PLANNED],
         "supabase": {"url": s.supabase_url, "jwt_secret_configured": bool(s.supabase_jwt_secret),
@@ -795,5 +795,5 @@ def system_status(p: Principal = Depends(require_owner)) -> dict[str, Any]:
         "embeddings": {"active": get_embedder().name, "chunks_by_model": models},
         "limits": {"rate_limit_per_minute": s.rate_limit_per_minute, "investigations_per_hour": s.investigations_per_hour},
         "llm": {"gemini_configured": bool(s.gemini_api_key), "model": s.gemini_model},
-        "connectors": s.connectors_enabled,
+        "connectors": s.libraries,
     })

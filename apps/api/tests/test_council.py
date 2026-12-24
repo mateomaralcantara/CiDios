@@ -136,7 +136,7 @@ def test_deep_run_deliberates(deep_env, owner):  # noqa: F811
     run_id, state = dr.run_deep(owner)
     packet, _, run, ledger = dr.packet_of(run_id)
     c = packet["council"]
-    assert state == "READY" and run["spent_usd"] == ledger and packet["packet_version"] == "1.3.0"
+    assert state == "READY" and run["spent_usd"] == ledger and packet["packet_version"] == "1.4.0"
     assert len(c["members"]) == 4 and c["members"][0]["name"] == "Urania" and dr.State.critics
     working = [m for m in c["members"] if m["claims"]]
     assert len(working) >= 3 and {v["author"] for v in c["views"]} == {m["code"] for m in working}
@@ -146,7 +146,7 @@ def test_deep_run_deliberates(deep_env, owner):  # noqa: F811
     assert "777" not in c["objections"][0]["text"] and c["objections"][0]["kind"] == "Evidencia débil"
     assert c["conclusion"]["text"] == "La explicación ha cambiado muchas veces."
     with service_tx() as conn:
-        agents = {r["agent_code"] for r in conn.execute("select agent_code from public.harness_tasks where run_id=%s and task_key like 'extract%%'", (run_id,))}
+        agents = {r["agent_code"] for r in conn.execute("select agent_code from public.harness_tasks where run_id=%s and task_key like 'extract%%' and task_key <> 'extract_recovery'", (run_id,))}
     assert len(agents) == 4             # la prueba usa 4 lecturas: una silla por lectura
 
 
@@ -179,7 +179,7 @@ def test_agents_are_public_and_documented():
         got = client.get("/v1/agents")
         assert got.status_code == 200
         rows = {a["code"]: a for a in got.json()["agents"]}
-        assert len(rows) == len(AGENTS) and rows["psychiatrist"]["working"] and not rows["failure_recovery"]["working"]
+        assert len(rows) == len(AGENTS) and rows["psychiatrist"]["working"] and all(a["working"] for a in rows.values())
         assert rows["psychiatrist"]["skills"][0]["name"] == "Psiquiatría"
     assert (repo_root() / "docs" / "AGENTS.md").read_text(encoding="utf-8") == render()      # python -m cdd.export_agents
 

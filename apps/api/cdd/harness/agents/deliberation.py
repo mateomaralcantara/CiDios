@@ -6,15 +6,14 @@ afirmaciones no dan, las voces apoyadas en hallazgos de otro especialista y los 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from decimal import Decimal
-from functools import wraps
 from itertools import zip_longest
 from typing import Any
 
 from ...db import service_tx
+from ...evidence.figures import figures_in
 from ...evidence.service import get_claims
-from ...experience.contracts import Council, CouncilMember, CouncilPoint
+from ...experience.contracts import Council, CouncilMember, CouncilPoint, Studio
 from ...providers import gemini, llm
 from ...security.injection import wrap_untrusted
 from .. import budget
@@ -22,6 +21,7 @@ from ..context import AgentContext
 from ..registry import BY_CODE
 from ..skills import rules_for
 from .answer import NOT_SCIENCE, _grounded
+from .operations import never_fatal
 
 MAX_CLAIMS = 120
 OUTPUT_TOKENS = 12_288
@@ -141,19 +141,7 @@ def _claims(ctx: AgentContext) -> list[dict[str, Any]]:
     return [c for c in claims if any(e["stance"] == "supports" and e["id"] not in gone for e in c["evidence"])]
 
 
-def _never_fatal(agent: Callable[[AgentContext], dict[str, Any]]) -> Callable[[AgentContext], dict[str, Any]]:
-    """La deliberación es un añadido: un error aquí no puede echar a perder una investigación ya leída y pagada."""
-    @wraps(agent)
-    def run(ctx: AgentContext) -> dict[str, Any]:
-        try:
-            return agent(ctx)
-        except Exception as e:  # noqa: BLE001 — queda en la traza y el paquete sale sin esta voz
-            ctx.log(f"{BY_CODE[ctx.agent_code].label}: error inesperado, se omite ({type(e).__name__}: {e})", level="error")
-            return {}
-    return run
-
-
-@_never_fatal
+@never_fatal
 def methodological_skeptic(ctx: AgentContext) -> dict[str, Any]:
     listing, by_ref = _listing(choose(_claims(ctx)))
     if not by_ref:
@@ -165,7 +153,7 @@ def methodological_skeptic(ctx: AgentContext) -> dict[str, Any]:
     return {"objections": [p.model_dump() for p in out], "model": model, "_usage": usage}
 
 
-@_never_fatal
+@never_fatal
 def logic_analyst(ctx: AgentContext) -> dict[str, Any]:
     listing, by_ref = _listing(choose(_claims(ctx)))
     if len(by_ref) < 2:
@@ -178,7 +166,7 @@ def logic_analyst(ctx: AgentContext) -> dict[str, Any]:
     return {"tensions": [p.model_dump() for p in out], "model": model, "_usage": usage}
 
 
-@_never_fatal
+@never_fatal
 def council_chair(ctx: AgentContext) -> dict[str, Any]:
     chosen = choose(_claims(ctx))
     listing, by_ref = _listing(chosen)
@@ -187,7 +175,7 @@ def council_chair(ctx: AgentContext) -> dict[str, Any]:
         return {}
     ctx.tool("llm.generate")
     ref_of = {c["id"]: r for r, c in by_ref.items()}
-    criticism = [p for k, name in (("council_skeptic", "objections"), ("council_logic", "tensions")) for p in (ctx.deps.get(k) or {}).get(name, [])]
+    criticism = [p for k, name in (("council_skeptic", "objections"), ("council_logic", "tensions"), ("council_advocate", "defenses")) for p in (ctx.deps.get(k) or {}).get(name, [])]
     extra = ""
     if criticism:
         extra = "\n\nCríticas de otros miembros del Consejo, que debes tener en cuenta:\n" + wrap_untrusted("criticas", "\n".join(
@@ -209,7 +197,7 @@ Devuelve:
             "conclusion": conclusion[0].model_dump() if conclusion else None, "model": model, "_usage": usage}
 
 
-@_never_fatal
+@never_fatal
 def impartiality_auditor(ctx: AgentContext) -> dict[str, Any]:
     """Sin IA: cuenta de dónde procede lo que se va a mostrar y avisa de los desequilibrios."""
     return {"balance": balance(_claims(ctx), ctx.task_input.get("council") or [])}
@@ -244,7 +232,7 @@ def balance(claims: list[dict[str, Any]], council: list[str]) -> dict[str, Any]:
 
 def assemble(ctx: AgentContext, claims: list[Any]) -> Council | None:
     """Une las piezas en el paquete. Un punto que cite una afirmación retirada desaparece con ella."""
-    out = {k: ctx.deps.get(f"council_{k}") or {} for k in ("skeptic", "logic", "chair", "balance")}
+    out = {k: ctx.deps.get(f"council_{k}") or {} for k in ("skeptic", "logic", "advocate", "chair", "balance")}
     kept = {c.id for c in claims}
 
     def still(raw: list[dict[str, Any]] | None) -> list[CouncilPoint]:
@@ -258,10 +246,163 @@ def assemble(ctx: AgentContext, claims: list[Any]) -> Council | None:
     for k, v in ctx.deps.items():
         if k.startswith("extract") and v.get("seat"):
             found[v["seat"]] = found.get(v["seat"], 0) + v.get("accepted", 0)
+    for code, n in ((ctx.deps.get("extract_recovery") or {}).get("found") or {}).items():
+        found[code] = found.get(code, 0) + n
     members = [CouncilMember(code=c, name=BY_CODE[c].nick, role=BY_CODE[c].name_es, claims=count.get(c, 0), found=found[c]) for c in seats if c in BY_CODE]
     chair = out["chair"]
     conclusion = still([chair["conclusion"]] if chair.get("conclusion") else [])
     council = Council(members=members, views=still(chair.get("views")), agreements=still(chair.get("agreements")), tensions=still(out["logic"].get("tensions")),
-                      objections=still(out["skeptic"].get("objections")), conclusion=conclusion[0] if conclusion else None,
+                      objections=still(out["skeptic"].get("objections")), defenses=still(out["advocate"].get("defenses")), conclusion=conclusion[0] if conclusion else None,
                       balance=out["balance"].get("balance") or {}, model=next((o["model"] for o in (chair, out["skeptic"], out["logic"]) if o.get("model")), None))
     return council if members or council.balance.get("notes") else None
+
+
+# ------------------------------------------------------------------ Paladín, Calíope, Babel y Omega
+DEFENSE_SCHEMA = {"type": "OBJECT", "properties": {"defenses": _list(position=_STR, text=_STR)}, "required": ["defenses"]}
+STORY_SCHEMA = {"type": "OBJECT", "properties": {"title": _STR, "paragraphs": _list(text=_STR)}, "required": ["title", "paragraphs"]}
+LANGUAGE_SCHEMA = {"type": "OBJECT", "properties": {"easy": _STR, "english": _STR}, "required": ["easy", "english"]}
+VERDICTS = {"si": "Responde a tu pregunta", "en_parte": "Responde en parte", "no": "No responde a tu pregunta"}
+REVIEW_SCHEMA = {"type": "OBJECT", "properties": {"verdict": {"type": "STRING", "enum": list(VERDICTS)}, "headline": _list(text=_STR)["items"],
+                                                  "missing": {"type": "ARRAY", "items": _STR}}, "required": ["verdict", "headline", "missing"]}
+
+
+@never_fatal
+def hypothesis_advocate(ctx: AgentContext) -> dict[str, Any]:
+    """La postura menos atendida, en su versión más fuerte. Criba ataca; alguien tiene que defender."""
+    listing, by_ref = _listing(choose(_claims(ctx)))
+    if len(by_ref) < 2:
+        return {"defenses": []}
+    ctx.tool("llm.generate")
+    data, model, usage = _ask(ctx, "Devuelve hasta 3 «defenses»: posturas minoritarias o poco atendidas presentes en las afirmaciones. «position» la nombra en "
+                                   "10 palabras como máximo; «text» la defiende en 2 o 3 frases con lo que esas afirmaciones dan. Lista vacía si no hay ninguna.",
+                              listing, DEFENSE_SCHEMA)
+    out = []
+    for item in data.get("defenses") or []:
+        got = points([item], by_ref, author=ctx.agent_code)
+        if got and _grounded(name := str(item.get("position") or "").strip()[:120], _refs(item.get("claims"), by_ref)):
+            out.append(got[0].model_copy(update={"kind": name}))
+    ctx.log(f"{BY_CODE[ctx.agent_code].label}: {len(out[:3])} posturas defendidas")
+    return {"defenses": [p.model_dump() for p in out[:3]], "model": model, "_usage": usage}
+
+
+@never_fatal
+def historical_scriptwriter(ctx: AgentContext) -> dict[str, Any]:
+    chosen = choose(_claims(ctx))
+    chosen.sort(key=lambda c: (c["date_start"] is None, c["date_start"] or 0, c["slug"]))
+    listing, by_ref = _listing(chosen)
+    if len(by_ref) < 4:
+        return {}
+    ctx.tool("llm.generate")
+    data, _, usage = _ask(ctx, "Escribe un relato breve y ameno que cuente la respuesta: «title» y de 4 a 8 «paragraphs», de 2 a 4 frases cada uno, en orden "
+                               "cronológico si hay fechas. No inventes escenas, diálogos, pensamientos ni ambientación. Lo que sea creencia o hipótesis se cuenta como tal.",
+                          listing, STORY_SCHEMA)
+    paragraphs = points(data.get("paragraphs"), by_ref, author=ctx.agent_code, limit=8)
+    if len(paragraphs) < 2:
+        return {"_usage": usage}
+    title = re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:120]
+    ctx.log(f"{BY_CODE[ctx.agent_code].label}: relato de {len(paragraphs)} párrafos")
+    return {"story": {"title": title if _grounded(title, chosen) and title else "El relato", "paragraphs": [p.model_dump() for p in paragraphs]}, "_usage": usage}
+
+
+def _syllables(word: str) -> int:
+    return max(1, len(re.findall(r"[aeiouáéíóúü]+", word.lower())))
+
+
+def readability(text: str) -> tuple[int, str] | None:
+    """Índice de Fernández Huerta (adaptación española del de Flesch): de 0, muy difícil, a 100, muy fácil."""
+    words = re.findall(r"[^\W\d_]+", text)
+    sentences = max(1, len(re.findall(r"[.!?]+", text)))
+    if len(words) < 20:
+        return None
+    score = round(206.84 - 60 * sum(map(_syllables, words)) / len(words) - 1.02 * len(words) / sentences)
+    score = min(100, max(0, score))
+    return score, "fácil" if score >= 70 else "normal" if score >= 50 else "difícil"
+
+
+def _main_text(ctx: AgentContext) -> str:
+    conclusion = (ctx.deps.get("council_chair") or {}).get("conclusion")
+    if conclusion:
+        return conclusion["text"]
+    science = ((ctx.deps.get("answer") or {}).get("answer") or {}).get("science") or {}
+    return " ".join(x for x in (science.get("datum"), science.get("explanation")) if x)
+
+
+@never_fatal
+def accessibility_localization(ctx: AgentContext) -> dict[str, Any]:
+    text = _main_text(ctx)
+    level = readability(text)
+    out: dict[str, Any] = {"readability": level[1] if level else None, "readability_score": level[0] if level else None, "easy": "", "english": ""}
+    if not text or not ctx.task_input.get("ai"):
+        return out
+    ctx.tool("llm.generate")
+    data, _, usage = _ask(ctx, "Recibes también el texto final. Devuelve «easy»: el mismo contenido en lectura fácil (frases cortas, palabras corrientes, sin quitar las "
+                               "dudas), y «english»: su traducción fiel al inglés. No añadas nada.", "(no hacen falta)", LANGUAGE_SCHEMA,
+                          "\n\nTexto final:\n" + wrap_untrusted("texto", text))
+    for k in ("easy", "english"):
+        candidate = re.sub(r"\s+", " ", str(data.get(k) or "")).strip()[:2500]
+        out[k] = candidate if candidate and figures_in(candidate, text) else ""      # una cifra cambiada invalida la versión entera
+    ctx.log(f"{BY_CODE[ctx.agent_code].label}: {sum(bool(out[k]) for k in ('easy', 'english'))} versiones del texto final")
+    return {**out, "_usage": usage}
+
+
+@never_fatal
+def final_editorial_auditor(ctx: AgentContext) -> dict[str, Any]:
+    claims = _claims(ctx)
+    text = _main_text(ctx)
+    if ctx.task_input.get("ai") and claims:
+        ctx.tool("llm.generate")
+        listing, by_ref = _listing(choose(claims))
+        data, model, usage = _ask(ctx, "Eres la última persona que lee esto antes que quien preguntó. Devuelve «verdict»: si el texto final contesta a lo que se preguntó; "
+                                       "«headline»: la respuesta en una sola frase, con sus afirmaciones; «missing»: hasta 3 cosas que se preguntaban y estas fuentes no contestan.",
+                                  listing, REVIEW_SCHEMA, "\n\nTexto final:\n" + wrap_untrusted("texto", text or "(vacío)"))
+        if data.get("verdict") in VERDICTS:
+            headline = points([data.get("headline")], by_ref, author=ctx.agent_code)
+            missing = [m for x in (data.get("missing") or [])[:3] if (m := re.sub(r"\s+", " ", str(x)).strip()[:240]) and figures_in(m, ctx.task_input["question"])]
+            ctx.log(f"{BY_CODE[ctx.agent_code].label}: {VERDICTS[data['verdict']].lower()}")
+            return {"review": {"verdict": VERDICTS[data["verdict"]], "headline": headline[0].model_dump() if headline else None, "missing": missing, "by_ai": True},
+                    "model": model, "_usage": usage}
+        return {"review": simple_review(ctx, claims), "_usage": usage}
+    return {"review": simple_review(ctx, claims)}
+
+
+def simple_review(ctx: AgentContext, claims: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Sin IA solo se juzga lo que se puede contar; ante la duda no se dice nada."""
+    science = ((ctx.deps.get("answer") or {}).get("answer") or {}).get("science") or {}
+    missing = []
+    if ctx.task_input.get("wide"):
+        dated = sum(c["date_start"] is not None for c in claims)
+        if dated < 3:
+            missing.append("Fechas: casi ningún hecho encontrado las da, y pedías un recorrido.")
+    elif science and not science.get("datum"):
+        missing.append("Un dato exacto: las obras consultadas no lo dan.")
+    if len(claims) < 3:
+        missing.append("Más fuentes: hay muy pocos hechos comprobados.")
+    return {"verdict": VERDICTS["en_parte"], "headline": None, "missing": missing, "by_ai": False} if missing else None
+
+
+def build_studio(ctx: AgentContext, claims: list[Any]) -> Studio | None:
+    """Reúne el taller en el paquete. Lo que cite un hecho retirado se retira con él."""
+    kept = {c.id for c in claims}
+
+    def out(task: str, field: str) -> Any:
+        return (ctx.deps.get(task) or {}).get(field)
+
+    def alive(items: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+        return [{**x, "claim_ids": ids} for x in items or [] if (ids := [i for i in x["claim_ids"] if i in kept])]
+    story = out("studio_story", "story")
+    if story:
+        paragraphs = [p for p in story["paragraphs"] if set(p["claim_ids"]) <= kept]
+        story = {**story, "paragraphs": paragraphs} if len(paragraphs) >= 2 else None
+    raw = out("studio_graph", "graph") or {}
+    nodes = alive(raw.get("nodes"))
+    ids = {n["id"] for n in nodes}
+    edges = [e for e in alive(raw.get("edges")) if e["a"] in ids and e["b"] in ids]
+    review = out("studio_review", "review")
+    if review and review.get("headline") and not set(review["headline"]["claim_ids"]) <= kept:
+        review = {**review, "headline": None}
+    games = [g for g in out("studio_games", "games") or [] if all(i["claim_id"] in kept for i in g["items"])]
+    narration = [s for s in out("studio_audio", "narration") or [] if set(s["claim_ids"]) <= kept]
+    language = {k: v for k, v in (ctx.deps.get("studio_language") or {}).items() if not k.startswith("_")}
+    studio = Studio(story=story, nodes=nodes, edges=edges, atlas=alive(out("studio_atlas", "atlas")), games=games, images=alive(out("studio_images", "images")),
+                    narration=narration if len(narration) > 1 else [], language=language, review=review)
+    return studio if any((story, nodes, studio.atlas, games, studio.narration, review)) else None

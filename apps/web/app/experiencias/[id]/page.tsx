@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnswerCard } from "@/components/AnswerCard";
 import { CouncilCard } from "@/components/CouncilCard";
+import { ReviewNote, StudioCard } from "@/components/StudioCard";
 import { Chronosphere } from "@/components/Chronosphere";
 import { CategoryChip } from "@/components/ClaimCard";
 import { IllustrationFigure } from "@/components/Illustration";
@@ -18,6 +19,20 @@ function OriginBadge({ c }: { c: PacketClaim }) {
   if (c.origin !== "llm_extracted") return null;
   return <span className="chip border border-dashed" title="Afirmación propuesta por un modelo a partir de citas verificadas literalmente">
     propuesta por IA ({c.generated_by?.model ?? "LLM"}) · pendiente de revisión</span>;
+}
+
+// Lo que hicieron los agentes que trabajan entre bastidores
+function Behind({ packet }: { packet: KnowledgePacket }) {
+  const o = packet.dimensions?.operations;
+  if (!o) return null;
+  const down = o.bridge?.checked?.filter((c) => !c.ok).map((c) => c.library) ?? [], up = o.bridge?.checked?.filter((c) => c.ok).map((c) => c.library) ?? [];
+  const lines = [
+    o.bridge?.checked && `Bibliotecas que respondieron: ${up.join(", ") || "ninguna"}.${down.length ? ` No respondieron: ${down.join(", ")}.` : ""}`,
+    o.extract_recovery?.recovered?.length ? `Lecturas que fallaron y se repitieron con éxito: ${o.extract_recovery.recovered.length}.` : null,
+    o.identifiers?.same_work?.length ? `Referencias que son la misma obra: ${o.identifiers.same_work.map((g) => g.map((k) => `[${k}]`).join(" y ")).join("; ")}. Cuentan como una sola fuente.` : null,
+    o.licenses?.works_by_license && `Licencias: ${Object.entries(o.licenses.works_by_license).map(([k, n]) => `${k} (${n})`).join(", ")}.`,
+  ].filter(Boolean);
+  return lines.length ? <ul className="ui muted mt-3 list-disc pl-5 text-left text-xs" data-testid="behind">{lines.map((l) => <li key={l as string}>{l}</li>)}</ul> : null;
 }
 
 function Bibliography({ packet }: { packet: KnowledgePacket }) {
@@ -37,6 +52,7 @@ function Bibliography({ packet }: { packet: KnowledgePacket }) {
         <div className="card p-2"><strong>2 · Expertos del área</strong><br />{d.experts ? (d.experts.experts.length ? d.experts.experts.map((x) => `${x.name} (h=${x.h_index})`).join(", ") : (d.experts.note ?? "ninguno identificado")) : "no consultado"}</div>
         <div className="card p-2"><strong>3 · HARNESS de bibliografía</strong><br />{m.doi_resolved ?? 0} DOI resueltos · {Object.entries(m.by_tier ?? {}).map(([k, v]) => `${v} ${k}`).join(" · ")}</div>
       </div>
+      <Behind packet={packet} />
       <ol className="prose-left mt-4 space-y-2 text-sm">
         {bib.map((b: BibEntry) => (
           <li key={b.key} id={`ref-${b.key}`} className="flex gap-2">
@@ -183,8 +199,10 @@ export default function ExperiencePage() {
     return (
       <article>
         <h1 className="text-3xl font-bold">{spec.title}</h1>
+        <ReviewNote packet={packet} />
         <AnswerCard packet={packet} />
         <CouncilCard packet={packet} />
+        <StudioCard packet={packet} />
         {spec.sections.map((s) => (
           <section key={s.heading} className="mt-8"><h2 className="text-2xl font-semibold">{s.heading}</h2><p className="muted">{s.intro}</p>
             {s.claim_ids.map((cid) => { const c = claims.get(cid)!; return (
@@ -217,8 +235,10 @@ export default function ExperiencePage() {
           <span className="text-sm" data-testid="progress">{token && !progress ? "Cargando tu progreso…" : `Progreso: ${progress?.completed_missions.length ?? 0}/${totalMissions} misiones · ${progress?.score ?? 0} puntos`}
             {!session && <> · <Link className="underline" href="/entrar">entra</Link> para guardar tu progreso</>}</span>)}
       </div>
-      <AnswerCard packet={packet} />
+      <ReviewNote packet={packet} />
+        <AnswerCard packet={packet} />
       <CouncilCard packet={packet} />
+        <StudioCard packet={packet} />
       <ul className="ui muted mt-3 list-disc pl-5 text-xs">{spec.notices.map((n) => <li key={n}>{n}</li>)}</ul>
 
       <section className="mt-8" aria-label="Cronosfera">

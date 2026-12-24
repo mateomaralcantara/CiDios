@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnswerCard } from "@/components/AnswerCard";
 import { CouncilCard } from "@/components/CouncilCard";
+import { ReviewNote, StudioCard } from "@/components/StudioCard";
 import { Chronosphere } from "@/components/Chronosphere";
 import { API_URL, api, formatDate, formatUsd, freshToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -203,8 +204,8 @@ export default function RunPage() {
       {/* El conocimiento: Cronosfera */}
       {exp && (
         <section className="mt-10">
-          <AnswerCard packet={exp.knowledge_packet} />
-          <CouncilCard packet={exp.knowledge_packet} />
+          <ReviewNote packet={exp.knowledge_packet} /><AnswerCard packet={exp.knowledge_packet} />
+          <CouncilCard packet={exp.knowledge_packet} /><StudioCard packet={exp.knowledge_packet} />
           <h2 className="mt-10 text-3xl">Lo que dicen las fuentes</h2>
           <p className="muted mx-auto mt-1 max-w-2xl text-base">Cada punto es un hecho respaldado por citas literales comprobadas. Toca uno para ver sus fuentes y las posturas que lo discuten.</p>
           <Origin packet={exp.knowledge_packet} memory={d.memory ?? []} />

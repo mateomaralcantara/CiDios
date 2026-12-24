@@ -38,12 +38,23 @@ export interface Answer { science: AnswerPoint; others: AnswerPoint[]; model: st
 export interface CouncilPoint { text: string; claim_ids: string[]; kind: string; author: string }
 export interface Council {
   members: { code: string; name: string; role: string; claims: number; found?: number }[]; views: CouncilPoint[]; agreements: CouncilPoint[]; tensions: CouncilPoint[];
-  objections: CouncilPoint[]; conclusion: CouncilPoint | null; balance: { total?: number; notes?: string[] }; model: string | null;
+  objections: CouncilPoint[]; defenses?: CouncilPoint[]; conclusion: CouncilPoint | null; balance: { total?: number; notes?: string[] }; model: string | null;
+}
+
+export interface Studio {
+  story: { title: string; paragraphs: CouncilPoint[] } | null;
+  nodes: { id: string; kind: "lugar" | "nombre"; claim_ids: string[] }[]; edges: { a: string; b: string; claim_ids: string[] }[];
+  atlas: MapSpec["points"];
+  games: { id: string; title: string; instructions: string; options: string[]; items: { text: string; claim_id: string; answer: string }[] }[];
+  images: { url: string; page_url: string; title: string; author: string; license: string; license_url: string; subject: string; claim_ids: string[] }[];
+  narration: { text: string; claim_ids: string[] }[];
+  language: { easy?: string; english?: string; readability?: string | null; readability_score?: number | null };
+  review: { verdict: string; headline: CouncilPoint | null; missing: string[]; by_ai: boolean } | null;
 }
 
 export interface KnowledgePacket {
   packet_version: string; run_id: string; question: string; topic: string | null; generated_at: string;
-  claims: PacketClaim[]; excluded_claims: { claim_id: string; reason: string }[]; uncertainties: string[]; answer?: Answer | null; council?: Council | null;
+  claims: PacketClaim[]; excluded_claims: { claim_id: string; reason: string }[]; uncertainties: string[]; answer?: Answer | null; council?: Council | null; studio?: Studio | null;
   limitations: string[]; coverage: { by_era?: Record<string, number>; gaps?: string[] }; sha256: string;
   bibliography?: BibEntry[];
   bibliography_metrics?: { references?: number; by_tier?: Record<string, number>; claims_with_peer_reviewed_support_pct?: number;
@@ -57,6 +68,13 @@ export interface KnowledgePacket {
     experts?: { experts: { name: string; h_index: number; institution?: string }[]; documents: number; note?: string | null };
     llm?: { model: string | null; provider?: string | null; error?: string | null; proposed: number; accepted: number; unanswered: string; readings?: number; readings_failed?: number;
       fragments_read?: number; dates_removed?: number };
+    operations?: {
+      route?: { provider: string; model: string | null; reason: string };
+      bridge?: { checked: { library: string; ok: boolean }[] };
+      extract_recovery?: { recovered: string[] };
+      licenses?: { works_by_license: Record<string, number> };
+      identifiers?: { distinct_works: number; same_work: number[][] };
+    };
   };
 }
 

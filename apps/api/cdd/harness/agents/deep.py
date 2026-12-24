@@ -17,7 +17,7 @@ from typing import Any
 from ...config import get_settings
 from ...connectors.base import Candidate, ConnectorReport
 from ...connectors.europepmc import EuropePMCConnector, fulltext_license_code
-from ...connectors.registry import CONNECTORS, sources_for
+from ...connectors.registry import CONNECTORS
 from ...db import service_tx
 from ...evidence.dates import intervals
 from ...library.embeddings import _norm, embed_documents
@@ -27,6 +27,7 @@ from ...providers import gemini
 from .. import council
 from ..context import AgentContext
 from ..registry import BY_CODE
+from .operations import wanted_sources
 
 INGEST_BATCH = 25
 CHUNKS_PER_FULLTEXT = 6
@@ -128,7 +129,8 @@ def broad_search(subquestions: list[dict[str, Any]], sources: list[str]) -> list
     s = get_settings()
     every = [(i, q) for i, sq in enumerate(subquestions) for q in sq["queries"]]
     main = [(i, sq["queries"][0]) for i, sq in enumerate(subquestions)]
-    plan = {"openalex": (every, s.deep_results_per_query), "crossref": (main, 50), "europepmc": (main, 50), "arxiv": (main[:6], 25)}
+    plan = {"openalex": (every, s.deep_results_per_query), "crossref": (main, 50), "europepmc": (main, 50), "arxiv": (main[:6], 25),
+            "doaj": (main, 50), "hal": (main, 50), "datacite": (main, 25), "wikisource": (main[:6], 3)}
     if not sources:
         return []
     with ThreadPoolExecutor(max_workers=len(sources)) as pool:
@@ -254,7 +256,7 @@ def discover(ctx: AgentContext) -> dict[str, Any]:
     if error:
         ctx.log(f"Gemini no pudo dividir la pregunta ({error}); se usan ángulos de búsqueda fijos", level="warning")
     ctx.log(f"La pregunta se divide en {len(subquestions)} líneas de búsqueda", data={"subquestions": subquestions})
-    sources = sources_for(topic, s.connectors_enabled, council.sources(ctx.task_input.get("council") or []))
+    sources = (ctx.deps.get("bridge") or {}).get("sources") or wanted_sources(topic, ctx.task_input.get("council") or [])
     ctx.tool("connectors.query")
     found = broad_search(subquestions, sources)
     reports = [{"connector": r.connector, "query": r.query, "ok": r.ok, "n": len(r.candidates), "total": r.total, "error": r.error}

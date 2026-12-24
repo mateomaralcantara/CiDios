@@ -85,6 +85,38 @@
       "title": "AnswerPoint",
       "type": "object"
     },
+    "AtlasPlace": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "lat": {
+          "title": "Lat",
+          "type": "number"
+        },
+        "lon": {
+          "title": "Lon",
+          "type": "number"
+        },
+        "claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Claim Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "lat",
+        "lon",
+        "claim_ids"
+      ],
+      "title": "AtlasPlace",
+      "type": "object"
+    },
     "BibEntry": {
       "additionalProperties": false,
       "properties": {
@@ -421,6 +453,14 @@
           "title": "Objections",
           "type": "array"
         },
+        "defenses": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CouncilPoint"
+          },
+          "title": "Defenses",
+          "type": "array"
+        },
         "conclusion": {
           "anyOf": [
             {
@@ -707,6 +747,181 @@
       "title": "EvidenceItem",
       "type": "object"
     },
+    "FreeImage": {
+      "additionalProperties": false,
+      "description": "Fotografía de archivo con licencia libre: ambienta, no prueba nada.",
+      "properties": {
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "page_url": {
+          "title": "Page Url",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "author": {
+          "title": "Author",
+          "type": "string"
+        },
+        "license": {
+          "title": "License",
+          "type": "string"
+        },
+        "license_url": {
+          "default": "",
+          "title": "License Url",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Claim Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "url",
+        "page_url",
+        "title",
+        "author",
+        "license",
+        "subject",
+        "claim_ids"
+      ],
+      "title": "FreeImage",
+      "type": "object"
+    },
+    "Game": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "instructions": {
+          "title": "Instructions",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/GameItem"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "instructions",
+        "options",
+        "items"
+      ],
+      "title": "Game",
+      "type": "object"
+    },
+    "GameItem": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "claim_id": {
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "answer": {
+          "title": "Answer",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "claim_id",
+        "answer"
+      ],
+      "title": "GameItem",
+      "type": "object"
+    },
+    "GraphEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "title": "A",
+          "type": "string"
+        },
+        "b": {
+          "title": "B",
+          "type": "string"
+        },
+        "claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Claim Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "claim_ids"
+      ],
+      "title": "GraphEdge",
+      "type": "object"
+    },
+    "GraphNode": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "lugar",
+            "nombre"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Claim Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "claim_ids"
+      ],
+      "title": "GraphNode",
+      "type": "object"
+    },
     "PacketClaim": {
       "additionalProperties": false,
       "properties": {
@@ -924,12 +1139,178 @@
       ],
       "title": "Place",
       "type": "object"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {
+          "title": "Verdict",
+          "type": "string"
+        },
+        "headline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CouncilPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "missing": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "by_ai": {
+          "default": false,
+          "title": "By Ai",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "verdict"
+      ],
+      "title": "Review",
+      "type": "object"
+    },
+    "Scene": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "claim_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Claim Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Scene",
+      "type": "object"
+    },
+    "Story": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "paragraphs": {
+          "items": {
+            "$ref": "#/$defs/CouncilPoint"
+          },
+          "title": "Paragraphs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "paragraphs"
+      ],
+      "title": "Story",
+      "type": "object"
+    },
+    "Studio": {
+      "additionalProperties": false,
+      "description": "Lo que el taller hace con los hechos verificados. Todo remite a afirmaciones del paquete.",
+      "properties": {
+        "story": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Story"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "nodes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/GraphNode"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "edges": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/GraphEdge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "atlas": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AtlasPlace"
+          },
+          "title": "Atlas",
+          "type": "array"
+        },
+        "games": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Game"
+          },
+          "title": "Games",
+          "type": "array"
+        },
+        "images": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FreeImage"
+          },
+          "title": "Images",
+          "type": "array"
+        },
+        "narration": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Scene"
+          },
+          "title": "Narration",
+          "type": "array"
+        },
+        "language": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Language",
+          "type": "object"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Review"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Studio",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "properties": {
     "packet_version": {
-      "default": "1.3.0",
+      "default": "1.4.0",
       "title": "Packet Version",
       "type": "string"
     },
@@ -971,6 +1352,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Council"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "studio": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Studio"
         },
         {
           "type": "null"
@@ -1051,6 +1443,6 @@
   ],
   "title": "KnowledgePacket",
   "type": "object",
-  "$id": "https://cienciaydios.org/contracts/knowledge-packet/1.3.0",
-  "x-version": "1.3.0"
+  "$id": "https://cienciaydios.org/contracts/knowledge-packet/1.4.0",
+  "x-version": "1.4.0"
 }

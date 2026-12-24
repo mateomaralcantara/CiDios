@@ -2,7 +2,7 @@
 
 Generado con `python -m cdd.export_agents`. No editar a mano.
 
-62 agentes: **47 trabajan ya** (de ellos 31 especialistas) y 15 están solo diseñados; el planificador nunca asigna un agente que no exista de verdad.
+62 agentes: **62 trabajan ya** (de ellos 31 especialistas) y 0 están solo diseñados; el planificador nunca asigna un agente que no exista de verdad.
 
 Los especialistas comparten el mismo programa de lectura. Lo que cambia es su criterio: las skills que se añaden a sus instrucciones, los términos con que buscan y los catálogos que consultan. Las skills no contienen hechos: los hechos salen siempre de una obra, con cita literal.
 
@@ -23,10 +23,10 @@ La investigación Rápida usa solo al especialista que dirige.
 |---|---|---|---|---|---|
 | 1 | **Hermes** | Intérprete de intención (`intent_interpreter`) | Entiende qué se pregunta y qué forma de respuesta se espera. | programadas: intent.classify | trabaja |
 | 2 | **Ariadna** | Planificador DAG (`dag_planner`) | Traza el camino de la investigación y convoca a los especialistas. | programadas: plan.build | trabaja |
-| 3 | **Argos** | Supervisor de ejecución (`execution_supervisor`) | Vigilará que ninguna tarea se atasque. | programadas: — | diseñado |
+| 3 | **Argos** | Supervisor de ejecución (`execution_supervisor`) | Vigila las lecturas y decide cuáles hay que repetir. | programadas: — | trabaja |
 | 4 | **Jano** | Enrutador de modelos IA (`model_router`) | Elige qué modelo de IA trabaja: el de tu PC o el de la nube. | programadas: providers.list | trabaja |
 | 5 | **Ábaco** | Custodio de presupuesto (`budget_custodian`) | Cuida que ninguna investigación pase de su presupuesto. | programadas: budget.read, budget.reserve | trabaja |
-| 6 | **Fénix** | Especialista en recuperación de fallos (`failure_recovery`) | Decidirá cómo rehacer lo que falle. | programadas: — | diseñado |
+| 6 | **Fénix** | Especialista en recuperación de fallos (`failure_recovery`) | Repite las lecturas que cayeron por un fallo pasajero. | programadas: llm.generate, evidence.read, evidence.write | trabaja |
 
 ## II-Bibliotecas y fuentes
 
@@ -34,9 +34,9 @@ La investigación Rápida usa solo al especialista que dirige.
 |---|---|---|---|---|---|
 | 7 | **Alejandría** | Bibliotecario universal (`universal_librarian`) | Busca en la biblioteca propia y en la memoria de investigaciones. | programadas: library.search, evidence.read, connectors.query | trabaja |
 | 8 | **Faro** | Descubridor bibliográfico (`bibliographic_discoverer`) | Encuentra obras académicas y expertos en los catálogos mundiales. | programadas: connectors.query, library.ingest, llm.generate, evidence.read | trabaja |
-| 9 | **Puente** | Conector de repositorios (`repository_connector`) | Abrirá la conexión con nuevas bibliotecas. | programadas: connectors.query | diseñado |
-| 10 | **Lex** | Analizador de licencias (`license_analyst`) | Comprobará qué permite cada licencia. | programadas: licenses.read | diseñado |
-| 11 | **Cifra** | Normalizador de identificadores (`identifier_normalizer`) | Unificará DOI, ISBN y otros identificadores. | programadas: — | diseñado |
+| 9 | **Puente** | Conector de repositorios (`repository_connector`) | Abre la puerta a más bibliotecas y comprueba cuáles responden. | programadas: connectors.query | trabaja |
+| 10 | **Lex** | Analizador de licencias (`license_analyst`) | Comprueba qué permite cada licencia y aparta lo que no se puede citar. | programadas: licenses.read | trabaja |
+| 11 | **Cifra** | Normalizador de identificadores (`identifier_normalizer`) | Descubre cuándo dos referencias son la misma obra. | programadas: — | trabaja |
 | 12 | **Sello** | Auditor de procedencia y duplicados (HARNESS de bibliografía) (`provenance_auditor`) | Comprueba de dónde sale cada obra y excluye las retractadas. | programadas: evidence.read, bibliography.resolve | trabaja |
 
 ## III-Investigación científica y humanística
@@ -81,7 +81,7 @@ La investigación Rápida usa solo al especialista que dirige.
 |---|---|---|---|---|---|
 | 23 | **Logos** | Analista de lógica (`logic_analyst`) | Localiza afirmaciones que chocan y conclusiones que no se siguen. | [Coherencia lógica](../apps/api/cdd/harness/skills/contradicciones.md), [Análisis de argumentos](../apps/api/cdd/harness/skills/analisis-argumentos.md) | trabaja |
 | 24 | **Criba** | Escéptico metodológico (`methodological_skeptic`) | Pone a prueba lo encontrado y busca explicaciones rivales. | [Escepticismo metódico](../apps/api/cdd/harness/skills/objeciones.md), [Fuerza de la evidencia empírica](../apps/api/cdd/harness/skills/evidencia-empirica.md) | trabaja |
-| 25 | **Paladín** | Defensor de hipótesis (`hypothesis_advocate`) | Defenderá la hipótesis menos atendida. | programadas: — | diseñado |
+| 25 | **Paladín** | Defensor de hipótesis (`hypothesis_advocate`) | Defiende la postura menos atendida, en su versión más fuerte. | [Defensa de la minoría](../apps/api/cdd/harness/skills/defensa.md), [Análisis de argumentos](../apps/api/cdd/harness/skills/analisis-argumentos.md) | trabaja |
 | 26 | **Concordia** | Analista de consensos y desacuerdos (`consensus_analyst`) | Agrupa hechos repetidos y mide la evidencia a favor y en contra. | programadas: evidence.read | trabaja |
 | 27 | **Berea** | Verificador de citas (`citation_verifier`) | Comprueba cada cita, letra por letra, contra su fuente. | programadas: evidence.read, evidence.verify | trabaja |
 | 28 | **Temis** | Auditor de imparcialidad (`impartiality_auditor`) | Mide si alguna disciplina, obra o postura pesa demasiado. | programadas: evidence.read | trabaja |
@@ -92,26 +92,26 @@ La investigación Rápida usa solo al especialista que dirige.
 | # | Nombre | Oficio | Para qué está | Skills | Estado |
 |---|---|---|---|---|---|
 | 29 | **Maieuta** | Arquitecto pedagógico (`pedagogical_architect`) | Convierte lo verificado en un artículo claro. | programadas: experience.compile | trabaja |
-| 30 | **Calíope** | Guionista histórico (`historical_scriptwriter`) | Escribirá relatos históricos con fuentes. | programadas: — | diseñado |
+| 30 | **Calíope** | Guionista histórico (`historical_scriptwriter`) | Cuenta la respuesta como un relato, sin inventar nada. | [Relato fiel](../apps/api/cdd/harness/skills/relato.md), [Datación rigurosa](../apps/api/cdd/harness/skills/datacion.md) | trabaja |
 | 31 | **Cronos** | Director de líneas de tiempo (`timeline_director`) | Ordena los hechos en líneas de tiempo. | programadas: experience.compile | trabaja |
-| 32 | **Dédalo** | Diseñador de juegos educativos (`educational_game_designer`) | Diseñará juegos para aprender. | programadas: — | diseñado |
-| 33 | **Atlas** | Cartógrafo histórico (`historical_cartographer`) | Dibujará mapas históricos. | programadas: — | diseñado |
-| 34 | **Nexo** | Diseñador de gráficos y grafos (`graph_designer`) | Dibujará las relaciones entre ideas. | programadas: — | diseñado |
-| 35 | **Iris** | Director de ilustraciones (`illustration_director`) | Dirigirá ilustraciones con procedencia. | programadas: — | diseñado |
-| 36 | **Orfeo** | Productor de audio y video (`audio_video_producer`) | Producirá audio y video, siempre con aprobación. | programadas: media.generate_paid | diseñado |
+| 32 | **Dédalo** | Diseñador de juegos educativos (`educational_game_designer`) | Convierte los hechos en juegos para aprender. | programadas: evidence.read | trabaja |
+| 33 | **Atlas** | Cartógrafo histórico (`historical_cartographer`) | Sitúa en el mapa los lugares que nombran los hechos. | programadas: evidence.read | trabaja |
+| 34 | **Nexo** | Diseñador de gráficos y grafos (`graph_designer`) | Dibuja qué nombres aparecen juntos en los hechos. | programadas: evidence.read | trabaja |
+| 35 | **Iris** | Director de ilustraciones (`illustration_director`) | Busca fotografías libres de los lugares, con autor y licencia. | programadas: connectors.query | trabaja |
+| 36 | **Orfeo** | Productor de audio y video (`audio_video_producer`) | Monta una presentación narrada con voz, texto e imágenes. | programadas: evidence.read | trabaja |
 
 ## VI-Calidad
 
 | # | Nombre | Oficio | Para qué está | Skills | Estado |
 |---|---|---|---|---|---|
 | 37 | **Norma** | Validador de estructuras y contratos (`contract_validator`) | Revisa que el resultado cumpla las reglas antes de mostrarlo. | programadas: contracts.validate | trabaja |
-| 38 | **Lince** | Auditor visual e interactivo (`visual_auditor`) | Revisará el aspecto y la interacción. | programadas: — | diseñado |
-| 39 | **Babel** | Especialista en accesibilidad y localización (`accessibility_localization`) | Cuidará la accesibilidad y los idiomas. | programadas: — | diseñado |
-| 40 | **Omega** | Auditor editorial final (`final_editorial_auditor`) | Dará la última revisión editorial. | programadas: — | diseñado |
+| 38 | **Lince** | Auditor visual e interactivo (`visual_auditor`) | Avisa de lo que se verá mal en pantalla. | programadas: — | trabaja |
+| 39 | **Babel** | Especialista en accesibilidad y localización (`accessibility_localization`) | Da una versión de lectura fácil y otra en inglés. | [Lectura fácil](../apps/api/cdd/harness/skills/lectura-facil.md) | trabaja |
+| 40 | **Omega** | Auditor editorial final (`final_editorial_auditor`) | Lee el resultado al final y dice si contesta a lo que preguntaste. | [Revisión final](../apps/api/cdd/harness/skills/revision-final.md) | trabaja |
 
 ## Skills
 
-40 archivos en `apps/api/cdd/harness/skills`. Editar uno cambia cómo trabaja el agente.
+44 archivos en `apps/api/cdd/harness/skills`. Editar uno cambia cómo trabaja el agente.
 
 | Skill | Clase | Catálogos |
 |---|---|---|
@@ -124,6 +124,7 @@ La investigación Rápida usa solo al especialista que dirige.
 | Cosmología y astrofísica (`cosmologia`) | Disciplina | openalex, arxiv, crossref |
 | Crítica de fuentes (`critica-fuentes`) | Método | — |
 | Datación rigurosa (`datacion`) | Método | — |
+| Defensa de la minoría (`defensa`) | Control | — |
 | Derecho y pensamiento político (`derecho-politica`) | Disciplina | openalex, crossref |
 | Estadística y diseño de estudios (`estadistica`) | Disciplina | openalex, arxiv, europepmc |
 | Ética y filosofía moral (`etica`) | Disciplina | openalex, crossref, europepmc |
@@ -142,6 +143,7 @@ La investigación Rápida usa solo al especialista que dirige.
 | Inteligencia artificial y computación (`inteligencia-artificial`) | Disciplina | openalex, arxiv, crossref |
 | Estudios islámicos (`islam`) | Disciplina | openalex, crossref |
 | Judaísmo y literatura rabínica (`judaismo`) | Disciplina | openalex, crossref |
+| Lectura fácil (`lectura-facil`) | Control | — |
 | Lingüística y escritura (`linguistica`) | Disciplina | openalex, crossref |
 | Matemáticas y lógica formal (`matematicas-logica`) | Disciplina | openalex, arxiv, crossref |
 | Medicina y salud (`medicina`) | Disciplina | openalex, europepmc, crossref |
@@ -151,8 +153,10 @@ La investigación Rápida usa solo al especialista que dirige.
 | Psicología (`psicologia`) | Disciplina | openalex, europepmc, crossref |
 | Psiquiatría (`psiquiatria`) | Disciplina | openalex, europepmc, crossref |
 | Química y origen molecular (`quimica`) | Disciplina | openalex, europepmc, crossref |
+| Relato fiel (`relato`) | Control | — |
 | Religiones y filosofías de Asia (`religiones-asia`) | Disciplina | openalex, crossref |
 | Rigor y respeto entre tradiciones (`respeto-tradiciones`) | Método | — |
+| Revisión final (`revision-final`) | Control | — |
 | Síntesis de disciplinas (`sintesis`) | Control | — |
 | Teología comparada (`teologia-comparada`) | Disciplina | openalex, crossref |
 

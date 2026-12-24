@@ -34,7 +34,7 @@ def main() -> int:
             print(f"  ✗ {e}")
     print("\nRepositorios (dimensiones 1 y 2)")
     for name in CONNECTORS:
-        if name not in s.connectors_enabled:
+        if name not in s.libraries:
             print(f"  · {name}: desactivado (CDD_CONNECTORS_ENABLED)")
             continue
         t = time.monotonic()

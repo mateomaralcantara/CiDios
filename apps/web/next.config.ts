@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline'" + (process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""),
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data:",
+              "img-src 'self' data: https://upload.wikimedia.org",
               `connect-src 'self' ${api} ${process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""}`.trim(),
               "frame-ancestors 'none'",
             ].join("; "),

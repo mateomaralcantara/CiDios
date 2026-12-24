@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PACKET_VERSION = "1.3.0"
+PACKET_VERSION = "1.4.0"
 SPEC_VERSION = "1.0.0"
 
 
@@ -162,9 +162,85 @@ class Council(_M):
     agreements: list[CouncilPoint] = []
     tensions: list[CouncilPoint] = []
     objections: list[CouncilPoint] = []
+    defenses: list[CouncilPoint] = []    # «kind» nombra la postura minoritaria que se defiende
     conclusion: CouncilPoint | None = None
     balance: dict = {}                   # medido por el sistema, sin IA
     model: str | None = None
+
+
+class Story(_M):
+    title: str
+    paragraphs: list[CouncilPoint]
+
+
+class GraphNode(_M):
+    id: str
+    kind: Literal["lugar", "nombre"]
+    claim_ids: list[str]
+
+
+class GraphEdge(_M):
+    a: str
+    b: str
+    claim_ids: list[str]
+
+
+class AtlasPlace(_M):
+    name: str
+    lat: float
+    lon: float
+    claim_ids: list[str]
+
+
+class GameItem(_M):
+    text: str
+    claim_id: str
+    answer: str
+
+
+class Game(_M):
+    id: str
+    title: str
+    instructions: str
+    options: list[str]
+    items: list[GameItem]
+
+
+class FreeImage(_M):
+    """Fotografía de archivo con licencia libre: ambienta, no prueba nada."""
+    url: str
+    page_url: str
+    title: str
+    author: str
+    license: str
+    license_url: str = ""
+    subject: str
+    claim_ids: list[str]
+
+
+class Scene(_M):
+    text: str
+    claim_ids: list[str] = []
+
+
+class Review(_M):
+    verdict: str
+    headline: CouncilPoint | None = None
+    missing: list[str] = []
+    by_ai: bool = False
+
+
+class Studio(_M):
+    """Lo que el taller hace con los hechos verificados. Todo remite a afirmaciones del paquete."""
+    story: Story | None = None
+    nodes: list[GraphNode] = []
+    edges: list[GraphEdge] = []
+    atlas: list[AtlasPlace] = []
+    games: list[Game] = []
+    images: list[FreeImage] = []
+    narration: list[Scene] = []
+    language: dict = {}                  # lectura fácil, inglés y nivel de lectura del texto final
+    review: Review | None = None
 
 
 class KnowledgePacket(_M):
@@ -175,6 +251,7 @@ class KnowledgePacket(_M):
     generated_at: str
     answer: Answer | None = None
     council: Council | None = None
+    studio: Studio | None = None
     claims: list[PacketClaim]
     excluded_claims: list[dict] = []
     uncertainties: list[str] = []
@@ -196,6 +273,10 @@ def packet_hash(packet: KnowledgePacket) -> str:
         del data["answer"]
     if data["council"] is None:          # ídem con los anteriores a la 1.3
         del data["council"]
+    elif not data["council"]["defenses"]:
+        del data["council"]["defenses"]
+    if data["studio"] is None:           # ídem con los anteriores a la 1.4
+        del data["studio"]
     return canonical_sha256(data)
 
 

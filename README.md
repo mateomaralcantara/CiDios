@@ -36,7 +36,7 @@ pon `CDD_OLLAMA_MODEL=nombre` en `apps/api/.env`. Detalles en [`docs/OLLAMA.md`]
 
 - ✅ **Prueba final obligatoria superada en un navegador real**: 16/16 comprobaciones (`apps/web/e2e/final-test.mjs`).
 - ✅ **124 pruebas de backend** sobre PostgreSQL 16 + pgvector real (RLS, HARNESS, API, contratos, conectores, resiliencia); 84 % de cobertura.
-- ✅ 47 de los 62 agentes trabajan ya, 31 de ellos especialistas con sus propias skills (los demás están diseñados y nunca se asignan).
+- ✅ Los 62 agentes trabajan, 31 de ellos especialistas con sus propias skills. En cada investigación participan solo los que hacen falta.
 - ✅ Tolerancia a fallos: una investigación interrumpida por un reinicio se retoma sola; si cae la base, la API sigue viva y responde 503.
 - ✅ Publicado con Supabase, Render y Vercel; Gemini opcional; OpenAlex, Crossref y Europe PMC comprobados contra los servicios reales.
 - ✅ 23 de las 76 tablas diseñadas, todas con RLS.

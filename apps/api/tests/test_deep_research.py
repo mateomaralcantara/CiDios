@@ -143,6 +143,17 @@ def council_reply(body):
         a, _, y = seen[0]
         return {"objections": [{"claims": [a], "kind": "evidencia_debil", "text": f"El cambio de {y} descansa en un solo estudio ({a}). Afecta a 777 autores."},
                                {"claims": ["A999"], "kind": "generalizacion", "text": "Objeción sin afirmación real."}]}
+    if "defenses" in asked:
+        a, _, y = seen[0]
+        return {"defenses": [{"claims": [a], "position": "La explicación antigua", "text": f"La propuesta de {y} explicaba lo que entonces se veía."},
+                             {"claims": [a], "position": "Postura 999", "text": "Su nombre trae una cifra inventada."}]}
+    if "paragraphs" in asked:
+        return {"title": "Una idea que cambia", "paragraphs": [{"claims": [a], "text": f"En {y} alguien propuso otra explicación."} for a, _, y in seen[:3]]
+                + [{"claims": [seen[0][0]], "text": "Había 5000 personas en la sala."}]}
+    if "easy" in asked:
+        return {"easy": "La explicación ha cambiado muchas veces.", "english": "There were 98765 theories."}
+    if "verdict" in asked:
+        return {"verdict": "en_parte", "headline": {"claims": [seen[0][0]], "text": "La explicación ha cambiado con el tiempo."}, "missing": ["Qué opinan hoy.", "Los 333 autores."]}
     if "tensions" in asked:
         return {"tensions": [{"claims": [seen[0][0], seen[1][0]], "kind": "contradiccion", "text": "Ambas se presentan como la primera explicación."},
                              {"claims": [seen[0][0]], "kind": "contradiccion", "text": "Una afirmación no choca consigo misma."}]}

@@ -34,6 +34,13 @@ def validate(packet_raw: dict, spec_raw: dict) -> list[dict[str, Any]]:
     if packet.answer:
         points = [packet.answer.science, *packet.answer.others]
         check("answer_backed_by_claims", all(set(p.claim_ids) <= set(ids) and (p.claim_ids or not p.datum) for p in points))
+    if packet.studio:
+        st = packet.studio
+        used = {i for x in (*st.nodes, *st.edges, *st.atlas, *st.images, *st.narration, *(st.story.paragraphs if st.story else [])) for i in x.claim_ids}
+        used |= {i.claim_id for g in st.games for i in g.items}
+        check("studio_backed_by_claims", used <= set(ids))
+        check("games_solvable", all(i.answer in g.options for g in st.games for i in g.items))
+        check("images_have_provenance", all(i.license and i.page_url and i.url.startswith("https://upload.wikimedia.org/") for i in st.images))
     entry_keys = {b.key for b in packet.bibliography}
     unbound = [e.id for c in packet.claims for e in c.evidence if packet.bibliography and e.citation_key not in entry_keys]
     check("citations_bound_to_bibliography", not unbound, f"evidencias sin referencia: {len(unbound)}" if unbound else "")

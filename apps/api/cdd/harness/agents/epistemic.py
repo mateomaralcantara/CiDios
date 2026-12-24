@@ -30,7 +30,7 @@ from ...library.embeddings import _norm
 from ..context import AgentContext, NoEvidence
 from ..registry import CLINICAL
 from .answer import without_model
-from .deliberation import assemble
+from .deliberation import assemble, build_studio
 
 ERA_BOUNDS = [(-10_000, 0, "Antigüedad (a. e. c.)"), (1, 399, "Siglos I–IV"), (400, 1399, "Antigüedad tardía y Edad Media"),
               (1400, 1799, "Imprenta, Renacimiento y Reforma"), (1800, 3000, "Época contemporánea")]
@@ -226,7 +226,7 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
     bib = ctx.deps.get("bibliography") or {"entries": [], "evidence_keys": {}, "excluded_evidence": [], "metrics": {}}
     keys: dict[str, int] = bib["evidence_keys"]
     tiers = {e["key"]: e["tier"] for e in bib["entries"]}
-    excluded_ev = {x["evidence_id"] for x in bib["excluded_evidence"]}
+    excluded_ev = {x["evidence_id"] for x in bib["excluded_evidence"]} | set((ctx.deps.get("licenses") or {}).get("blocked_evidence", []))
     with ctx.as_owner() as conn:
         claims = get_claims(conn, ver["verified_claim_ids"])
         run = conn.execute("""select i.prompt, i.intent from public.harness_runs r join public.investigations i
@@ -288,17 +288,22 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
                            "documents": len(d2.get("documents", [])), "note": d2.get("note")}
     readings = [v for k, v in sorted(ctx.deps.items()) if k.startswith("extract")]
     if readings:
-        failed = sum(bool(x.get("llm_error")) for x in readings)
+        rescued = set((ctx.deps.get("extract_recovery") or {}).get("recovered", []))
+        planned = {k: v for k, v in ctx.deps.items() if k.startswith("extract") and k != "extract_recovery"}
+        errors = [v["llm_error"][:300] for k, v in sorted(planned.items()) if v.get("llm_error") and k not in rescued]
+        failed = len(errors)
         dims["llm"] = {"model": next((x["model"] for x in readings if x.get("model")), None),
                        "provider": next((x["provider"] for x in readings if x.get("provider")), None),
-                       "error": next((x["llm_error"][:300] for x in readings if x.get("llm_error")), None),
+                       "error": errors[0] if errors else None,
                        "proposed": sum(x.get("proposed", 0) for x in readings), "accepted": sum(x.get("accepted", 0) for x in readings),
                        "unanswered": " ".join(x["unanswered"] for x in readings if x.get("unanswered"))[:2000],
-                       "readings": sum(bool(x.get("chunks_sent")) for x in readings), "readings_failed": failed,
+                       "readings": sum(bool(x.get("chunks_sent")) for x in planned.values()), "readings_failed": failed,
                        "fragments_read": sum(x.get("chunks_sent", 0) for x in readings),
                        "dates_removed": sum(x.get("undated", 0) for x in readings)}
-        if failed and len(readings) > 1:
+        if failed and len(planned) > 1:
             limitations.append(f"{failed} de las lecturas previstas no se completaron: la cronología puede tener lagunas.")
+    dims["operations"] = {k: {a: b for a, b in v.items() if a not in ("_usage", "claim_ids", "found", "blocked_evidence")}
+                          for k in ("route", "bridge", "supervise", "extract_recovery", "licenses", "identifiers") if (v := ctx.deps.get(k))}
     council = assemble(ctx, pclaims)
     if council and any(m.code in CLINICAL for m in council.members):
         limitations.append("Trata de salud física o mental: es información académica, no un diagnóstico ni un consejo clínico. "
@@ -310,6 +315,6 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
         uncertainties=ctx.deps["cross_examine"]["uncertainties"],
         limitations=limitations,
         coverage={"by_era": ctx.deps["analyze"]["coverage_by_era"], "gaps": ctx.deps["analyze"]["gaps"]},
-        answer=_answer(ctx, run["prompt"], claims, {c.id for c in pclaims}), council=council)
+        answer=_answer(ctx, run["prompt"], claims, {c.id for c in pclaims}), council=council, studio=build_studio(ctx, pclaims))
     packet.sha256 = packet_hash(packet)
     return {"knowledge_packet": packet.model_dump()}

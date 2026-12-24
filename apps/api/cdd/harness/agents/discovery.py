@@ -8,7 +8,7 @@ from typing import Any
 from ...config import get_settings
 from ...connectors.europepmc import EuropePMCConnector, fulltext_license_code
 from ...connectors.openalex import OpenAlexConnector
-from ...connectors.registry import CONNECTORS, sources_for
+from ...connectors.registry import CONNECTORS
 from ...db import service_tx
 from ...library.embeddings import _norm
 from ...library.external import ingest_candidate
@@ -16,6 +16,7 @@ from ...providers import llm
 from .. import council
 from ..context import AgentContext
 from . import deep
+from .operations import wanted_sources
 
 # Consultas de respaldo (en inglés: la mayor parte de la literatura académica lo está)
 AREA_EN: dict[str, str] = {
@@ -127,7 +128,7 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
         planner_error = "; ".join(errors) or None
         queries, _ = plan_queries(question, topic, specialists=specialists)
     ctx.log(f"Consultas bibliográficas: {queries}", data={"queries": queries})
-    sources = sources_for(topic, s.connectors_enabled, council.sources(specialists))
+    sources = (ctx.deps.get("bridge") or {}).get("sources") or wanted_sources(topic, specialists)
     reports, cands = [], []
     ctx.tool("connectors.query")
     for src in sources:

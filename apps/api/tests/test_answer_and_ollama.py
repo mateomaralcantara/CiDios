@@ -131,7 +131,7 @@ def test_without_model_quotes_the_closest_claim_or_admits_there_is_none():
 def test_packets_from_before_keep_their_hash():
     p = KnowledgePacket(run_id="r", question="q", topic=None, generated_at="t", claims=[])
     before = packet_hash(p)
-    old = p.model_dump(exclude={"answer", "council", "sha256"})
+    old = p.model_dump(exclude={"answer", "council", "studio", "sha256"})
     from cdd.experience.contracts import canonical_sha256
     assert before == canonical_sha256(old)
     p.answer = Answer(science={"explanation": "x"})
