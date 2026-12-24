@@ -1,6 +1,7 @@
 "use client";
 // Voz en ChatDe con lo que ya trae el navegador: dictar en vez de escribir y escuchar las intervenciones. Sin claves ni coste.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { chime } from "@/lib/chime";
 
 interface Result { isFinal: boolean; 0: { transcript: string } }
 interface Recognition {
@@ -70,36 +71,58 @@ export function useDictation(onText: (said: string) => void) {
   return { supported, on, partial, error, toggle, stop };
 }
 
-/** Lee en voz alta. Cada agente conserva un tono propio. */
+/** Lee en voz alta, cada agente con su tono. Con un límite, avisa al cumplirse y calla al acabar la frase. */
 export function useVoice() {
   const [supported, setSupported] = useState(false);
   const [playing, setPlaying] = useState<number | null>(null);
+  const [left, setLeft] = useState<number | null>(null);          // segundos que le quedan
   const turn = useRef(0);
+  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const speaking = useRef<SpeechSynthesisUtterance | null>(null);     // sin esta referencia, Chrome puede perder el aviso de fin
+  const stop = useCallback(() => {
+    turn.current++; clearInterval(timer.current);
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setPlaying(null); setLeft(null);
+  }, []);
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
     setSupported(true);
     window.speechSynthesis.getVoices();              // algunos navegadores cargan las voces al pedirlas
-    return () => window.speechSynthesis.cancel();
+    return () => { turn.current++; clearInterval(timer.current); window.speechSynthesis.cancel(); };
   }, []);
-  const stop = useCallback(() => { turn.current++; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); setPlaying(null); }, []);
-  const toggle = useCallback((id: number, who: string, body: string) => {
-    if (playing === id) { stop(); return; }
+  const play = useCallback((id: number, who: string, body: string, seconds?: number) => {
+    if (!("speechSynthesis" in window)) return;
     stop();
     const mine = turn.current;
     const seed = [...who].reduce((n, c) => n + c.charCodeAt(0), 0);
     const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("es"));
     // Frase a frase: algunos navegadores cortan las lecturas largas
-    const pieces = body.match(/[^.!?\n]+[.!?]*/g)?.map((p) => p.trim()).filter(Boolean) ?? [body];
-    pieces.forEach((piece, i) => {
+    const pieces = body.match(/[^.!?…\n]+[.!?…]*/g)?.map((p) => p.trim()).filter(Boolean) ?? [body];
+    let over = false;
+    setPlaying(id);
+    if (seconds) {
+      const end = Date.now() + seconds * 1000;
+      setLeft(seconds);
+      timer.current = setInterval(() => {
+        const rest = Math.max(0, (end - Date.now()) / 1000);
+        setLeft(rest);
+        if (!rest) { over = true; clearInterval(timer.current); chime(); }
+      }, 250);
+    }
+    const say = (i: number) => {
+      if (turn.current !== mine) return;
+      const piece = pieces[i];
+      if (piece === undefined || over) { stop(); return; }
       const u = new SpeechSynthesisUtterance(piece);
       u.lang = language();
       if (voices.length) u.voice = voices[seed % voices.length]!;
       u.pitch = 0.85 + (seed % 7) * 0.05;
-      u.rate = 0.95 + (seed % 3) * 0.05;
-      if (i === pieces.length - 1) u.onend = u.onerror = () => { if (turn.current === mine) setPlaying(null); };
+      u.onend = () => say(i + 1);
+      u.onerror = () => { if (turn.current === mine) stop(); };
+      speaking.current = u;
       window.speechSynthesis.speak(u);
-    });
-    setPlaying(id);
-  }, [playing, stop]);
-  return { supported, playing, toggle, stop };
+    };
+    say(0);
+  }, [stop]);
+  return { supported, playing, left, play, stop };
 }

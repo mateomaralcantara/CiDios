@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { api, formatDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { type Debate, type Debater, NAME_KEY, agentId } from "@/lib/debate";
+import { type Debate, type Debater, MODE_KEY, type Mode, NAME_KEY, agentId, savedMode } from "@/lib/debate";
 
 interface Row { id: string; topic: string; status: string; created_at: string; messages: number }
 interface Engine { enabled: boolean; model: string | null; reason: string | null }
@@ -19,6 +19,7 @@ export default function ChatDe() {
   const router = useRouter();
   const [topic, setTopic] = useState("");
   const [name, setName] = useState("");
+  const [mode, setMode] = useState<Mode>("text");
   const [runId, setRunId] = useState<string | null>(null);
   const [seats, setSeats] = useState<string[]>([]);
   const [touched, setTouched] = useState(false);          // ya elegiste tú: la propuesta no lo pisa
@@ -34,6 +35,7 @@ export default function ChatDe() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     setTopic((t) => t || (q.get("tema") ?? "")); setRunId(q.get("investigacion"));
+    setMode(savedMode());
     setName((n) => n || (window.localStorage.getItem(NAME_KEY) ?? ""));
   }, []);
   useEffect(() => {
@@ -58,6 +60,7 @@ export default function ChatDe() {
     setErr(null); setBusy(true);
     try {
       window.localStorage.setItem(NAME_KEY, name.trim());
+      window.localStorage.setItem(MODE_KEY, mode);
       const d = await api<Debate>("/v1/debates", { token, body: { topic, seats: table.length ? table : null, engine, run_id: runId, moderator: name.trim() || null } });
       router.push(`/debate/${d.id}`);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
@@ -87,6 +90,14 @@ export default function ChatDe() {
             <span className="muted text-xs">Moderas tú.</span>
           </div>
         </div>
+        <fieldset className="card p-5" data-testid="mode">
+          <legend className="sr-only">Cómo quieres debatir</legend><p className="text-xl font-semibold">Cómo quieres debatir</p>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">{([["text", "✍️", "Por escrito", "Escribes y lees. Tú marcas las palabras de cada intervención, hasta 500."],
+            ["voice", "🎙️", "Chat de voz", "Hablas con el micrófono y los agentes te contestan en voz alta. Tú marcas los minutos de cada uno."]] as const).map(([v, icon, title, about]) => (
+            <label key={v} className={`card flex cursor-pointer items-center gap-3 p-4 ${mode === v ? "ring-2 ring-amber-500" : ""}`}>
+              <input type="radio" name="mode" className="h-5 w-5" checked={mode === v} onChange={() => setMode(v)} data-testid={`mode-${v}`} />
+              <span className="text-3xl" aria-hidden>{icon}</span><span><strong className="block">{title}</strong><span className="muted text-sm">{about}</span></span></label>))}</div>
+        </fieldset>
         <fieldset className="card p-5">
           <legend className="sr-only">La mesa</legend>
           <div className="flex flex-wrap items-center justify-between gap-3">

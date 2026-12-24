@@ -31,6 +31,8 @@ class MessageIn(BaseModel):
 class TurnIn(BaseModel):
     speaker: str = Field(min_length=1, max_length=60)
     reply_to: list[str] | None = Field(default=None, max_length=20)
+    words: int | None = Field(default=None, ge=50, le=debate.FIRST_WORDS)        # por escrito
+    minutes: float | None = Field(default=None, ge=0.5, le=7)                    # de viva voz: manda sobre las palabras
 
 
 class SeatsIn(BaseModel):
@@ -94,7 +96,7 @@ def say(debate_id: str, body: MessageIn, p: Principal = Depends(require_user)) -
 
 @router.post("/{debate_id}/turn")
 def give_turn(debate_id: str, body: TurnIn, p: Principal = Depends(require_user)) -> dict[str, Any]:
-    _do(debate.turn, p, debate_id, body.speaker, body.reply_to)
+    _do(debate.turn, p, debate_id, body.speaker, body.reply_to, words=body.words, minutes=body.minutes)
     return _view(p, debate_id)
 
 

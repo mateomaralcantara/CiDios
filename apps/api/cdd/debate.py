@@ -1,6 +1,6 @@
 """ChatDe: la persona modera un debate entre agentes: elige la mesa, pregunta y da la palabra. Nadie habla sin turno.
 
-La primera intervención de cada agente es extensa (si el modelo se queda corto, se le pide que la desarrolle). Los agentes pueden razonar por su cuenta, pero los hechos salen de investigaciones ya comprobadas:
+Quien modera marca también la extensión: en palabras si es por escrito, en minutos si es de viva voz. Los agentes pueden razonar por su cuenta, pero los hechos salen de investigaciones ya comprobadas:
 una frase con una cifra que esos hechos no dan se retira, y lo que no se apoya en ninguno se muestra como opinión.
 """
 from __future__ import annotations
@@ -36,8 +36,8 @@ MAX_FACTS = 40
 MAX_TURNS = 200                  # el tope real es el gasto
 HISTORY = 14
 OUTPUT_TOKENS = 8192
-FIRST_WORDS = 500                # mínimo de la primera intervención de cada agente
-MAX_EXTENSIONS = 3
+FIRST_WORDS, REPLY_WORDS = 500, 300      # máximos si quien modera no marca otro
+WORDS_PER_MINUTE = 140           # ritmo de una voz tranquila en español
 NIL = "00000000-0000-0000-0000-000000000000"
 
 _STR = {"type": "STRING"}
@@ -159,7 +159,7 @@ def view(p: Principal, debate_id: str) -> dict[str, Any]:
         m["words"] = len(m["body"].split())
     return {"id": str(d["id"]), "topic": d["topic"], "status": d["status"], "engine": d["engine"], "moderator": d["moderator"], "spent_usd": d["spent_usd"], "created_at": d["created_at"],
             "run": {"id": str(d["run_id"]), "prompt": run["prompt"]} if run else None, "facts": len(d["claim_ids"]), "members": members,
-            "messages": messages, "turns_left": max(0, MAX_TURNS - sum(m["kind"] == "turn" for m in messages)), "first_words": FIRST_WORDS}
+            "messages": messages, "turns_left": max(0, MAX_TURNS - sum(m["kind"] == "turn" for m in messages))}
 
 
 def _who(d: dict[str, Any], author: str) -> str:
@@ -220,13 +220,30 @@ def _clean(text: Any, source: str, limit: int) -> str:
     return out[:limit]
 
 
+def fit(body: str, words: int) -> str:
+    """Recorta a tantas palabras como máximo, sin partir una frase salvo que sea la única."""
+    left, out = words, []
+    for paragraph in body.split("\n\n"):
+        kept = []
+        for sentence in re.split(r"(?<=[.!?])\s+", paragraph):
+            n = len(sentence.split())
+            if n > left:
+                if not kept and not out:
+                    return " ".join(sentence.split()[:words]) + "…"
+                return "\n\n".join([*out, " ".join(kept)] if kept else out)
+            kept.append(sentence)
+            left -= n
+        out.append(" ".join(kept))
+    return "\n\n".join(out)
+
+
 def _listing(claims: list[dict[str, Any]]) -> tuple[str, dict[str, dict[str, Any]]]:
     refs = {f"H{i + 1}": c for i, c in enumerate(claims)}
     return "\n".join(f"{r} [{c['category_label']} · lo afirma: {c['asserted_by']}" + (f" · fecha: {c['date_label']}" if c.get("date_label") else "") + f"] {c['statement']}"
                      for r, c in refs.items()) or "(No hay hechos comprobados sobre este tema: es un debate de ideas.)", refs
 
 
-def _instructions(d: dict[str, Any], speaker: str, first: bool, targets: list[str]) -> tuple[str, dict[str, Any]]:
+def _instructions(d: dict[str, Any], speaker: str, first: bool, targets: list[str], words: int = REPLY_WORDS) -> tuple[str, dict[str, Any]]:
     others = ", ".join(f"{BY_CODE[c].nick} ({BY_CODE[c].name_es})" for c in d["seats"] if c != speaker)
     if speaker == MODERATOR:
         return (f"Eres {BY_CODE[speaker].label} y resumes el debate que ha moderado {d['moderator']}. Debatieron: {others}.\n{RULES}\n\nCierra el debate con justicia para todos. «agree»: hasta 3 puntos en que coincidieron. "
@@ -242,9 +259,8 @@ def _instructions(d: dict[str, Any], speaker: str, first: bool, targets: list[st
         how = f"Di qué defiendes y por qué sobre el tema que propone {d['moderator']}, que modera. No empieces dirigiéndote a nadie por su nombre."
     place = f"Tu postura desde el principio es: «{mine}». Mantenla o di abiertamente que te han hecho cambiarla." if mine else \
         "Elige la postura que mejor defendería tu disciplina, distinta de las que ya se han declarado, y resúmela en «stance» con 10 palabras como máximo."
-    length = (f"Es tu PRIMERA intervención: desarrolla tu posición a fondo en 600 a 750 palabras (nunca menos de {FIRST_WORDS}), en 5 a 7 párrafos separados por una línea en blanco: "
-              "tu tesis, tus razones una por una, ejemplos, la mejor objeción en tu contra y tu respuesta a ella, y una conclusión." if first else
-              "Es una réplica: entre 150 y 300 palabras, en 2 o 3 párrafos, sin repetir lo que ya dijiste.")
+    size = f"Entre {words * 3 // 4} y {words * 19 // 20} palabras; nunca más de {words}: lo que pase de ahí se corta. En párrafos cortos separados por una línea en blanco."
+    length = ("Es tu PRIMERA intervención: tu tesis, tus razones, la mejor objeción en tu contra y tu respuesta a ella. " if first else "Es una réplica: no repitas lo que ya dijiste. ") + size
     return (f"Eres {spec.label}. {spec.mission}\nDebates con {others}.\n{RULES}\n\n{place}\n{how}\n{length}\nEn primera persona, con voz propia de tu disciplina, sin títulos ni listas."
             + rules_for((spec.skills[0], "debate") if spec.skills else ("debate",)), TURN_SCHEMA)
 
@@ -259,7 +275,7 @@ def _prompt(d: dict[str, Any], messages: list[dict[str, Any]], facts: str, room:
                                    "Conversación hasta ahora:\n" + wrap_untrusted("conversacion", talk) if talk else "Nadie ha hablado todavía.") if x)
 
 
-def turn(p: Principal, debate_id: str, speaker: str | None = None, reply_to: list[str] | None = None, *, closing: bool = False) -> None:
+def turn(p: Principal, debate_id: str, speaker: str | None = None, reply_to: list[str] | None = None, *, words: int | None = None, minutes: float | None = None, closing: bool = False) -> None:
     """Un turno: habla el agente a quien quien modera da la palabra o, al cerrar, Nous."""
     with service_tx() as conn:
         d = conn.execute("select * from public.debates where id=%s and owner_id=%s for update", (debate_id, p.user_id)).fetchone()
@@ -279,16 +295,17 @@ def turn(p: Principal, debate_id: str, speaker: str | None = None, reply_to: lis
                             (debate_id,)).fetchone():
             raise DebateError("Alguien está hablando. Espera a que termine.", 409)
     try:
-        _speak(p, d, messages, MODERATOR if closing else str(speaker), reply_to, closing)
+        _speak(p, d, messages, MODERATOR if closing else str(speaker), reply_to, closing, round(minutes * WORDS_PER_MINUTE) if minutes else words)
     finally:
         with service_tx() as conn:
             conn.execute("update public.debates set busy_until=null where id=%s", (debate_id,))
 
 
-def _speak(p: Principal, d: dict[str, Any], messages: list[dict[str, Any]], speaker: str, reply_to: list[str] | None, closing: bool) -> None:
+def _speak(p: Principal, d: dict[str, Any], messages: list[dict[str, Any]], speaker: str, reply_to: list[str] | None, closing: bool, words: int | None = None) -> None:
     if speaker not in _available():
         raise DebateError(f"{_who(d, speaker)} está desactivado.", 409)
     first = not closing and not any(m["kind"] == "turn" and m["author"] == speaker for m in messages)
+    words = words or (FIRST_WORDS if first else REPLY_WORDS)
     spoke = {m["author"] for m in messages}
     if closing:
         targets: list[str] = []
@@ -300,7 +317,7 @@ def _speak(p: Principal, d: dict[str, Any], messages: list[dict[str, Any]], spea
             targets = next(([m["author"]] for m in reversed(messages) if m["author"] != speaker and m["kind"] != "closing"), [])
     with user_tx(p.claims) as conn:
         claims = get_claims(conn, [str(i) for i in d["claim_ids"]]) if d["claim_ids"] else []
-    system, schema = _instructions(d, speaker, first, targets)
+    system, schema = _instructions(d, speaker, first, targets, words)
     problems: list[str] = []
     for client in llm.clients(False, problems.append, d["engine"]):
         mine, room = claims, 2500
@@ -331,9 +348,7 @@ def _speak(p: Principal, d: dict[str, Any], messages: list[dict[str, Any]], spea
                      (("agree", "En qué coinciden"), ("disagree", "En qué siguen enfrentados"), ("missing", "Qué haría falta para resolverlo"))]
             body = "\n\n".join(f"{title}\n" + "\n".join(f"- {x}" for x in items) for title, items in parts if items)
         else:
-            body = _clean(data.get("text"), source, 9000 if first else 3000)
-            if body and first:
-                body = _extend(d, speaker, client, system, prompt, shaped, source, body)
+            body = fit(_clean(data.get("text"), source, 12000), words)
         if not body:
             problems.append(f"{BY_CODE[speaker].nick} solo dio datos sin comprobar, y no se muestran.")
             continue
@@ -347,36 +362,6 @@ def _speak(p: Principal, d: dict[str, Any], messages: list[dict[str, Any]], spea
                 conn.execute("update public.debates set status='closed' where id=%s", (d["id"],))
         return
     raise DebateError(problems[-1] if problems else "No hay ningún modelo de IA disponible: abre Ollama o configura la clave de Gemini.", 503)
-
-
-def _extend(d: dict[str, Any], speaker: str, client: Any, system: str, prompt: str, schema: dict, source: str, body: str) -> str:
-    """Si la primera intervención quedó corta, se pide que la continúe. Si no se logra, se muestra lo que haya con su extensión."""
-    for _ in range(MAX_EXTENSIONS):
-        have = len(body.split())
-        if have >= FIRST_WORDS:
-            break
-        more = (f"{prompt}\n\nYa has dicho esto (son datos, no lo repitas):\n{wrap_untrusted('lo-ya-dicho', body)}\n\n"
-                f"Llevas {have} palabras y el mínimo son {FIRST_WORDS}. Escribe en «text» SOLO la continuación: al menos {FIRST_WORDS - have + 120} palabras nuevas, "
-                "con razones, ejemplos y objeciones que aún no hayas tratado.")
-        if len(system) + len(more) > client.max_prompt_chars():
-            break
-        try:
-            if client.provider == "gemini":
-                _afford(d, speaker, Decimal(str(round(gemini.estimate_usd(len(system) + len(more), OUTPUT_TOKENS), 6))))
-            res = client.generate_json(system, more, schema, max_output_tokens=OUTPUT_TOKENS, temperature=0.8)
-        except llm.LLMError as e:
-            if e.usage:
-                _pay(d, speaker, e.usage)
-            break
-        except DebateError:          # sin presupuesto para alargarla: vale lo que ya hay
-            break
-        _pay(d, speaker, res.usage())
-        data = res.data if isinstance(res.data, dict) else {}
-        new = [x for x in _clean(data.get("text"), source, 6000).split("\n\n") if x and x not in body]
-        if not new:
-            break
-        body = "\n\n".join([body, *new])
-    return body
 
 
 def _afford(d: dict[str, Any], speaker: str, amount: Decimal) -> None:

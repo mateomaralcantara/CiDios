@@ -38,7 +38,7 @@ def handler(req: httpx.Request) -> httpx.Response:
         data = {"claims": ["H1"], "agree": ["Las copias se pueden comparar."], "disagree": ["Se perdieron 98765 copias."], "missing": []}
     elif Model.long:
         k = len(Model.prompts)
-        data = {"stance": "Con cautela", "claims": [], "text": "\n\n".join(f"Razón {'abcdefgh'[k]}{'abcdefgh'[i]}: " + "conviene comparar las copias con método y paciencia. " * 5 for i in range(5))}
+        data = {"stance": "Con cautela", "claims": [], "text": "\n\n".join(f"Razón {chr(97 + k)}{chr(97 + i)}: " + "conviene comparar las copias con método y paciencia. " * 5 for i in range(25))}
     else:
         data = {"stance": "Se puede confiar con cautela", "claims": ["H1", "H999"], "text": "A mi juicio conviene comparar las copias (H1). Existen 98765 copias perdidas. Eso exige método."}
     return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(data)}]}, "finishReason": "STOP"}],
@@ -154,18 +154,25 @@ def test_facts_of_an_investigation_are_dropped_if_the_topic_changes(client, owne
     assert other["run"] is None and other["facts"] == 0
 
 
-def test_the_first_intervention_is_never_short_if_the_model_can_extend_it(client):
+def test_the_moderator_sets_the_length(client):
     h = tok(client, "user")
-    d = opened(client, h)
-    url = f"/v1/debates/{d['id']}"
+    url = f"/v1/debates/{opened(client, h)['id']}"
     Model.long = True
-    d = client.post(url + "/turn", json={"speaker": "historian"}, headers=h).json()
-    first = d["messages"][0]
-    assert first["words"] >= debate.FIRST_WORDS and "\n\n" in first["body"] and len(Model.prompts) == 3
-    assert "600 a 750 palabras" in Model.prompts[0] and "SOLO la continuación" in Model.prompts[1] and "No empieces dirigiéndote a nadie" in Model.prompts[0]
-    Model.prompts.clear()
-    d = client.post(url + "/turn", json={"speaker": "historian"}, headers=h).json()
-    assert len(Model.prompts) == 1 and "Es una réplica" in Model.prompts[0]           # las réplicas no se alargan
+
+    def give(**extra):
+        return client.post(url + "/turn", json={"speaker": "historian", **extra}, headers=h)
+    words = [give(**x).json()["messages"][-1]["words"] for x in ({}, {}, {"words": 100}, {"minutes": 1}, {"minutes": 5})]
+    for got, limit in zip(words, (500, 300, 100, 140, 700), strict=True):
+        assert limit * 0.85 <= got <= limit
+    assert len(Model.prompts) == 5 and "nunca más de 500" in Model.prompts[0] and "nunca más de 700" in Model.prompts[-1]
+    for bad in ({"words": 501}, {"words": 5}, {"minutes": 8}, {"minutes": 0}):
+        assert give(**bad).status_code == 422
+
+
+def test_cutting_respects_sentences():
+    assert debate.fit("Uno dos tres. Cuatro cinco.\n\nSeis siete.", 5) == "Uno dos tres. Cuatro cinco."
+    assert debate.fit("Uno dos tres. Cuatro cinco.\n\nSeis siete.", 4) == "Uno dos tres."
+    assert debate.fit("Uno dos tres cuatro.", 2) == "Uno dos…" and debate.fit("A b.\n\nC d.", 9) == "A b.\n\nC d."
 
 
 def test_the_table_changes_between_rounds(client):

@@ -7,7 +7,7 @@ import { Avatar, colorOf } from "@/components/Avatar";
 import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { chime } from "@/lib/chime";
-import { type Debate, type DebateMessage, type Debater, type Member, agentId } from "@/lib/debate";
+import { type Debate, type DebateMessage, type Debater, type Member, MINUTES, MODE_KEY, type Mode, WORDS, agentId, clock, minutesLabel, savedMode } from "@/lib/debate";
 import { commandFor, useDictation, useVoice } from "@/lib/voice";
 
 const SOUND_KEY = "cdd-campanita";
@@ -26,6 +26,14 @@ export default function Room() {
   const [sound, setSound] = useState(true);
   const dictation = useDictation((said) => setText((t) => `${t}${t && !t.endsWith(" ") ? " " : ""}${said}`.slice(0, 2000)));
   const voice = useVoice();
+  const [mode, setMode] = useState<Mode>("text");
+  const [words, setWords] = useState(0);                              // 0: 500 la primera vez y 300 en las réplicas
+  const [minutes, setMinutes] = useState(2);
+  const [own, setOwn] = useState<Record<string, number>>({});           // minutos propios de quien los tenga distintos
+  const auto = useRef(false);                                       // al callar tú, lo dicho se envía solo
+  const submit = useRef<() => void>(() => undefined);
+  useEffect(() => { setMode(savedMode()); }, []);
+  useEffect(() => { if (!dictation.on && auto.current) { auto.current = false; submit.current(); } }, [dictation.on]);
   const [people, setPeople] = useState<Debater[] | null>(null);       // la lista para invitar, si está abierta
   const heard = useRef<Set<string> | null>(null);
   const soundOn = useRef(true);
@@ -55,16 +63,23 @@ export default function Room() {
   if (ready && !session) return <p className="ui">Necesitas <Link className="underline" href="/entrar">entrar</Link>.</p>;
   if (!d) return <p className="ui muted">{err ?? "Cargando…"}</p>;
 
-  const act = async (who: string, job: () => Promise<Debate>) => {
-    setErr(null); setTalking(who);
-    try { update(await job()); } catch (e) { setErr(e instanceof ApiError ? e.message : "No se pudo completar."); } finally { setTalking(null); }
+  const act = async (who: string, job: () => Promise<Debate>, then?: (next: Debate) => void) => {
+    setErr(null); setTalking(who); voice.stop();
+    try { const next = await job(); update(next); then?.(next); } catch (e) { setErr(e instanceof ApiError ? e.message : "No se pudo completar."); } finally { setTalking(null); }
   };
-  const give = (code: string) => act(code, () => api<Debate>(`/v1/debates/${id}/turn`, { token, body: { speaker: code } }));
+  const minutesOf = (code: string) => own[code] ?? minutes;
+  const give = (code: string) => {
+    const limit = mode === "voice" ? { minutes: minutesOf(code) } : words ? { words } : {};
+    return act(code, () => api<Debate>(`/v1/debates/${id}/turn`, { token, body: { speaker: code, ...limit } }), (next) => {
+      const last = next.messages.at(-1);
+      if (limit.minutes && last?.kind === "turn") voice.play(last.id, last.author, last.body, limit.minutes * 60);
+    });
+  };
   const close = () => act("council_chair", () => api<Debate>(`/v1/debates/${id}/close`, { token, method: "POST" }));
   const send = async () => {
     const body = text.trim();
     if (!body) return;
-    dictation.stop();
+    auto.current = false; dictation.stop();
     setErr(null); setText("");
     try { update(await api<Debate>(`/v1/debates/${id}/messages`, { token, body: { text: body, to } })); setTo([]); } catch (e) { setText(body); setErr((e as Error).message); }
   };
@@ -77,7 +92,11 @@ export default function Room() {
 
   const open = d.status === "open";
   const asked = open ? commandFor(text, d.members) : null;          // «palabra para Emaús», dicho o escrito
-  const listen = (m: DebateMessage) => { dictation.stop(); voice.toggle(m.id, m.author, m.body); };
+  submit.current = () => { if (asked && !talking) { setText(""); void give(asked.code); } else void send(); };
+  const listen = (m: DebateMessage) => { auto.current = false; dictation.stop(); if (voice.playing === m.id) voice.stop(); else voice.play(m.id, m.author, m.body); };
+  const choose = (next: Mode) => { auto.current = false; dictation.stop(); voice.stop(); setMode(next); window.localStorage.setItem(MODE_KEY, next); };
+  const mic = () => { voice.stop(); auto.current = mode === "voice"; dictation.toggle(); };
+  const heardNow = d.messages.find((m) => m.id === voice.playing);
   const spoken = d.messages.filter((m) => m.kind === "turn").length;
   const seated = d.members.map((m) => m.code);
   const nth = new Map<number, number>();
@@ -111,6 +130,9 @@ export default function Room() {
               </div>
               {m.stance && <p className="mt-1.5 text-sm italic">«{m.stance}»</p>}
               {open && m.hand && <p className="accent mt-1 text-xs font-semibold" data-testid={`hand-${m.code}`}>{m.hand.kind === "cited" ? `Pide la palabra: le ha citado ${m.hand.by.join(" y ")}` : "Aún no ha intervenido"}</p>}
+              {open && mode === "voice" && <label className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="muted">Su tiempo</span>
+                <select className="rounded-lg border bg-transparent px-2 py-1" style={{ borderColor: "var(--line)" }} data-testid={`minutes-${m.code}`} value={minutesOf(m.code)} onChange={(e) => setOwn({ ...own, [m.code]: +e.target.value })}>
+                  {MINUTES.map((x) => <option key={x} value={x}>{minutesLabel(x)}</option>)}</select></label>}
               {open && <button type="button" className={`btn mt-2 w-full text-sm ${m.hand?.kind === "cited" ? "btn-primary" : ""}`} data-testid={`give-${m.code}`} disabled={!!talking || !d.turns_left} onClick={() => give(m.code)}>
                 {talking === m.code ? "Está hablando…" : "Dar la palabra"}</button>}
             </li>))}</ul>
@@ -121,15 +143,38 @@ export default function Room() {
         </aside>
 
         <section className="min-w-0">
-          {!count && <p className="card muted p-6 text-center">La sala está lista. Haz una pregunta o da la palabra a alguien de la mesa. Su primera intervención tendrá al menos {d.first_words} palabras.</p>}
-          <ol className="space-y-4" aria-live="polite" data-testid="debate-log">{d.messages.map((m) => <Message key={m.id} m={m} nth={nth.get(m.id)} minimum={d.first_words} speaking={voice.playing === m.id} onListen={voice.supported ? () => listen(m) : undefined} />)}</ol>
+          {!count && <p className="card muted p-6 text-center">La sala está lista. Haz una pregunta o da la palabra a alguien de la mesa.</p>}
+          <ol className="space-y-4" aria-live="polite" data-testid="debate-log">{d.messages.map((m) => <Message key={m.id} m={m} nth={nth.get(m.id)} speaking={voice.playing === m.id} onListen={voice.supported ? () => listen(m) : undefined} />)}</ol>
           {talking && <div className="card mt-4 flex items-center gap-3 p-4" role="status" data-testid="typing">
             <Avatar code={talking} size={52} className="animate-pulse" />
             <p className="text-sm"><strong>{d.members.find((m) => m.code === talking)?.name ?? "Nous"}</strong> {talking === "council_chair" ? "prepara las conclusiones" : "está preparando su intervención"}
               <span className="ml-1 inline-flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" style={{ animationDelay: `${i * 150}ms` }} />)}</span></p></div>}
           {err && <p role="alert" className="mt-4 text-sm text-rose-700 dark:text-rose-400">{err}</p>}
           <div ref={end} className="scroll-mb-64" />
-          <form className="card sticky bottom-3 mt-4 space-y-2 p-3" style={{ boxShadow: "var(--shadow-lg)" }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <form className="card bottom-3 mt-4 space-y-2 p-3 md:sticky" style={{ boxShadow: "var(--shadow-lg)" }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            <div className="flex flex-wrap items-center gap-2 text-sm" style={{ justifyContent: "space-between" }}>
+              <div className="flex rounded-full border p-0.5" style={{ borderColor: "var(--line)" }} role="group" aria-label="Cómo intervenir">{([["text", "✍️ Escribir"], ["voice", "🎙️ Chat de voz"]] as const).map(([v, label]) => (
+                <button key={v} type="button" aria-pressed={mode === v} data-testid={`mode-${v}`} onClick={() => choose(v)} className="cursor-pointer rounded-full px-3 py-1 font-semibold"
+                  style={mode === v ? { background: "var(--accent)", color: "var(--card)" } : undefined}>{label}</button>))}</div>
+              {mode === "voice"
+                ? <label className="flex items-center gap-2"><span>⏱ Cada uno habla</span><select className="rounded-lg border bg-transparent px-2 py-1" style={{ borderColor: "var(--line)" }} data-testid="minutes" value={minutes} onChange={(e) => { setMinutes(+e.target.value); setOwn({}); }}>
+                  {MINUTES.map((x) => <option key={x} value={x}>{minutesLabel(x)}</option>)}</select></label>
+                : <label className="flex items-center gap-2"><span>⏱ Máximo</span><select className="rounded-lg border bg-transparent px-2 py-1" style={{ borderColor: "var(--line)" }} data-testid="words-limit" value={words} onChange={(e) => setWords(+e.target.value)}>
+                  <option value={0}>500 la primera, 300 las réplicas</option>{WORDS.map((x) => <option key={x} value={x}>{x} palabras</option>)}</select></label>}
+            </div>
+            {mode === "voice" && <div className="flex items-center gap-4 rounded-2xl p-3" style={{ background: "var(--accent-soft)" }} data-testid="voice-panel">
+              <button type="button" data-testid="voice-mic" disabled={!dictation.supported || !!talking} aria-pressed={dictation.on} aria-label={dictation.on ? "Terminar y enviar" : "Hablar"} onClick={mic}
+                className={`grid h-16 w-16 shrink-0 cursor-pointer place-items-center rounded-full text-white disabled:opacity-40 ${dictation.on ? "animate-pulse" : ""}`} style={{ background: dictation.on ? "#be123c" : "var(--accent-strong)", color: "var(--card)" }}><Mic size={30} /></button>
+              <div className="min-w-0 flex-1 text-sm" role="status">
+                {heardNow ? <div className="flex items-center gap-3"><Avatar code={heardNow.author} size={44} className="animate-pulse" />
+                    <p className="flex-1"><strong>Habla {heardNow.name}</strong>{voice.left !== null && <span className="block text-2xl font-bold tabular-nums" data-testid="countdown">{voice.left ? clock(voice.left) : "Tiempo"}</span>}</p>
+                    <button type="button" className="btn text-sm" data-testid="voice-stop" onClick={voice.stop}>Parar</button></div>
+                  : dictation.on ? <p><strong>Te escucho.</strong> Pulsa otra vez para enviarlo.<span className="muted block italic">{text} {dictation.partial}</span></p>
+                  : talking ? <p><strong>Preparando la intervención…</strong></p>
+                  : dictation.supported ? <p><strong>Pulsa el micrófono y habla.</strong> Haz tu pregunta, o di «Palabra para {d.members[0]?.name}» para darle el turno.</p>
+                  : <p><strong>Este navegador no permite hablar.</strong> Abre esta página en Chrome o Edge. Mientras tanto puedes escribir, y los agentes te contestarán en voz alta.</p>}
+                {!voice.supported && <p className="muted">Este navegador no puede leer en voz alta.</p>}
+              </div></div>}
             <div className="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Preguntar a" style={{ justifyContent: "flex-start" }}>
               <span className="muted">Preguntar a:</span>
               {d.members.map((m) => <button key={m.code} type="button" aria-pressed={to.includes(m.code)} data-testid={`to-${m.code}`} onClick={() => setTo((t) => (t.includes(m.code) ? t.filter((x) => x !== m.code) : [...t, m.code]))}
@@ -140,15 +185,14 @@ export default function Room() {
             <label className="sr-only" htmlFor="say">Tu intervención</label>
             <div className="flex items-end gap-2">
               <textarea id="say" data-testid="debate-say" rows={1} className="input min-h-12 flex-1 [field-sizing:content] max-h-40" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder={`${d.moderator}, pregunta o comenta…`} />
-              {dictation.supported && <button type="button" data-testid="debate-mic" aria-pressed={dictation.on} aria-label={dictation.on ? "Dejar de escuchar" : "Hablar en vez de escribir"} title={dictation.on ? "Dejar de escuchar" : "Hablar en vez de escribir"}
-                className={`btn shrink-0 px-3 ${dictation.on ? "animate-pulse ring-2 ring-rose-500" : ""}`} onClick={() => { voice.stop(); dictation.toggle(); }}>
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg></button>}
+              {mode === "text" && dictation.supported && <button type="button" data-testid="debate-mic" aria-pressed={dictation.on} aria-label={dictation.on ? "Dejar de dictar" : "Dictar"} title={dictation.on ? "Dejar de dictar" : "Dictar"}
+                className={`btn shrink-0 px-3 ${dictation.on ? "animate-pulse ring-2 ring-rose-500" : ""}`} onClick={mic}><Mic size={22} /></button>}
               <button className="btn btn-primary" data-testid="debate-send" disabled={!text.trim() || !!talking}>Intervenir</button>
             </div>
-            {dictation.on && <p className="text-sm" role="status" data-testid="listening">Escuchando… <span className="muted italic">{dictation.partial}</span></p>}
+            {mode === "text" && dictation.on && <p className="text-sm" role="status" data-testid="listening">Escuchando… <span className="muted italic">{dictation.partial}</span></p>}
             {dictation.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{dictation.error}</p>}
-            {dictation.on && <p className="muted text-xs">El navegador convierte tu voz en texto con su propio servicio (en Chrome y Edge, por internet). Revisa el texto antes de enviarlo.</p>}
-            {asked && <button type="button" className="btn btn-primary w-full text-sm" data-testid="voice-give" disabled={!!talking || !d.turns_left} onClick={() => { dictation.stop(); setText(""); give(asked.code); }}>Dar la palabra a {asked.name}</button>}
+            {dictation.on && <p className="muted text-xs">El navegador convierte tu voz en texto con su propio servicio (en Chrome y Edge, por internet).</p>}
+            {asked && <button type="button" className="btn btn-primary w-full text-sm" data-testid="voice-give" disabled={!!talking || !d.turns_left} onClick={() => { auto.current = false; dictation.stop(); setText(""); void give(asked.code); }}>Dar la palabra a {asked.name}</button>}
             {open && spoken >= 2 && <button type="button" className="muted cursor-pointer text-sm underline" data-testid="debate-close" disabled={!!talking} onClick={close}>Cerrar el debate con conclusiones</button>}
           </form>
         </section>
@@ -156,7 +200,11 @@ export default function Room() {
     </div>);
 }
 
-function Message({ m, nth, minimum, speaking, onListen }: { m: DebateMessage; nth?: number; minimum: number; speaking: boolean; onListen?: () => void }) {
+function Mic({ size }: { size: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>;
+}
+
+function Message({ m, nth, speaking, onListen }: { m: DebateMessage; nth?: number; speaking: boolean; onListen?: () => void }) {
   const mine = m.kind === "user";
   const color = mine ? "var(--accent)" : colorOf(m.author);
   return (
@@ -172,8 +220,7 @@ function Message({ m, nth, minimum, speaking, onListen }: { m: DebateMessage; nt
           {m.reply_to.map((r) => <span key={r.code} className="inline-flex items-center gap-1"><Avatar code={r.code} size={20} badge={false} />{r.name}</span>)}</p>}
         <div className="mt-2 space-y-3 text-base leading-relaxed" style={{ fontFamily: "var(--font-serif)" }}>
           {m.kind === "closing" ? <p className="whitespace-pre-line">{m.body}</p> : m.body.split(/\n\n+/).map((p, i) => <p key={i}>{p}</p>)}</div>
-        {m.kind === "turn" && <p className="muted mt-3 text-xs" data-testid="words">{m.words.toLocaleString("es")} palabras · {Math.max(1, Math.round(m.words / 200))} min de lectura
-          {nth === 1 && m.words < minimum && ` · quedó por debajo de las ${minimum}: el modelo no dio más`}</p>}
+        {m.kind === "turn" && <p className="muted mt-3 text-xs" data-testid="words">{m.words.toLocaleString("es")} palabras · {Math.max(1, Math.round(m.words / 200))} min de lectura</p>}
         {m.facts.length > 0 ? <details className="mt-1 text-sm"><summary className="muted cursor-pointer">En qué se apoya ({m.facts.length})</summary>
           <ul className="mt-1 space-y-2">{m.facts.map((f, i) => <li key={i}>{f.statement}{f.quote && <span className="muted"> «{f.quote}»{f.source ? `, ${f.source}` : ""}</span>}</li>)}</ul></details>
           : m.kind === "turn" && <p className="muted text-xs">Opinión, sin fuente</p>}
