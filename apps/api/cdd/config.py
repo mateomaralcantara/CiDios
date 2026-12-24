@@ -55,12 +55,14 @@ class Settings(BaseSettings):
     ollama_timeout_s: float = 420.0             # por llamada; en un PC sin tarjeta gráfica puede tardar minutos
     ollama_max_chunks: int = 6
     ollama_max_claims: int = 4
+    ollama_wide_readings: int = 5               # lecturas seguidas si la pregunta pide un recorrido (cada una, ollama_max_chunks)
     ollama_fallback_gemini: bool = True         # si el modelo local no puede, la rápida usa Gemini (con coste)
     # Embeddings: «local» (léxico, gratuito, sin red) o «gemini» (semántico real). Tras cambiarlo: python -m cdd.reembed
     embeddings_provider: Literal["local", "gemini"] = "local"
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_usd_per_mtok: float = 0.15
     llm_max_chunks: int = 24                    # fragmentos máximos que se envían al modelo por investigación
+    llm_wide_factor: int = 2                    # si la pregunta pide un recorrido, cuánto se amplían esos dos límites
     llm_max_claims: int = 12                    # afirmaciones máximas que se le piden
 
     # --- Investigación profunda: busca en todo el catálogo, reparte la lectura en lotes y compone cronologías extensas ---
@@ -82,6 +84,7 @@ class Settings(BaseSettings):
     openalex_api_key: str = Field(default="", repr=False)   # gratuita: https://openalex.org (Authorization: Bearer)
     contact_email: str = ""                                  # tu correo para el «polite pool» de Crossref/OpenAlex (opcional)
     contact_agent: str = "CienciaYDios/0.2 (research platform)"
+    published_wide_works: int = 30                          # ídem, si la pregunta pide un recorrido
     published_max_works: int = 10                           # dimensión 1: obras publicadas a incorporar
     experts_max_authors: int = 5                            # dimensión 2: expertos a consultar
     experts_min_h_index: int = 15                           # umbral de experto (índice h en OpenAlex)

@@ -76,6 +76,15 @@ def _topic(folded: str) -> str | None:
     return best if hits[best] else None
 
 
+# Preguntas que piden un recorrido, no un dato: necesitan más fuentes, varias lecturas y otra forma de responder
+_WIDE = re.compile(r"cronolog|line?a (de tiempo|temporal|del tiempo)|a lo largo de|a traves de (la historia|los siglos)|\bhistoria de|\brecorrido\b"
+                   r"|\bdesde\b.+\bhasta\b|timeline|history of")
+
+
+def is_wide(prompt: str) -> bool:
+    return bool(_WIDE.search(_fold(prompt)))
+
+
 _GENERIC = {"manuscrito", "manuscritos", "codice", "papiro", "papiros", "datacion", "siglo", "texto", "textual", "original", "nuevo", "testamento",
             "completo", "biblia", "edicion", "critica", "griego", "griega", "hebreo", "traduccion", "descubrimiento", "comunidad", "debate"}
 
@@ -122,6 +131,7 @@ def interpret(prompt: str, preferences: dict[str, Any] | None = None) -> dict[st
         # La investigación profunda cuesta más tiempo y dinero: solo si se pide expresamente
         "engine": prefs["engine"] if prefs.get("engine") in llm.ENGINES and prefs.get("search_mode") != "deep" else None,
         "search_mode": "deep" if prefs.get("search_mode") == "deep" else "quick",
+        "wide": is_wide(prompt),
         "ambiguities": ambiguities, "notes": notes,
     }
 
@@ -152,11 +162,11 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
                       "completion_criteria": "Al menos un fragmento recuperado o ausencia documentada"})
     # Dimensiones 1 (textos publicados) y 2 (expertos) cuando hay repositorios externos habilitados
     s = get_settings()
-    engine = intent.get("engine")
+    engine, wide = intent.get("engine"), bool(intent.get("wide"))
     deep = intent.get("search_mode") == "deep" and bool(s.connectors_enabled)
     if s.connectors_enabled:
         tasks.append({"key": "acquire_published", "agent": "bibliographic_discoverer", "phase": "ACQUIRING", "depends_on": [],
-                      "input": {"mode": "deep" if deep else "published", "engine": engine, "question": prompt, "topic": intent["topic"]},
+                      "input": {"mode": "deep" if deep else "published", "engine": engine, "question": prompt, "topic": intent["topic"], "wide": wide},
                       "completion_criteria": "Obras publicadas del área incorporadas con procedencia, o ausencia documentada"})
         acq_keys.append("acquire_published")
         if "openalex" in s.connectors_enabled:
@@ -177,7 +187,7 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
             analysis_deps.append(key)
     elif has_llm:
         tasks.append({"key": "extract", "agent": specialist, "phase": "ANALYZING", "depends_on": list(acq_keys),
-                      "input": {"question": prompt, "topic": intent["topic"], "engine": engine},
+                      "input": {"question": prompt, "topic": intent["topic"], "engine": engine, "wide": wide},
                       "completion_criteria": "Afirmaciones propuestas con citas literales verificadas"})
         analysis_deps.append("extract")
     extra_package_deps = [k for k in analysis_deps if k in ("acquire_published", "acquire_experts") or k.startswith("extract")]

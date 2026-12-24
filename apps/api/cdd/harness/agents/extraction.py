@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import defaultdict
 from decimal import Decimal
+from itertools import zip_longest
 from typing import Any
 
 from ...config import get_settings
@@ -22,7 +24,7 @@ from ...security.injection import wrap_untrusted
 from .. import budget
 from ..context import AgentContext
 from .answer import direct_answer
-from .deep import reading_batches
+from .deep import BIBLIOGRAPHIC_LOCATOR, reading_batches
 
 CATEGORIES = ["empirical_fact", "historical_document", "scholarly_consensus", "scientific_hypothesis", "philosophical_argument",
               "theological_interpretation", "religious_belief", "contested", "uncorroborated", "open_question"]
@@ -106,6 +108,12 @@ Esta es la parte {i} de {n} de una lectura extensa; otras partes leen el resto d
 {subquestions}
 Con todas las partes se compone una cronología larga y detallada: da prioridad a los hechos que se puedan fechar (hallazgos,
 obras, concilios, experimentos, dataciones, cambios de postura) y no dejes fuera las posturas minoritarias o críticas."""
+
+
+PART_RULES = """
+
+La pregunta pide un recorrido y estos fragmentos son solo una parte de las fuentes: recoge lo que cada uno aporte sobre una etapa, un texto o
+un personaje de ese recorrido, aunque no la responda entera. Un hecho distinto por fragmento, siempre que trate del asunto."""
 
 
 def _load_chunks(ctx: AgentContext, ids: list[str]) -> tuple[list[dict[str, Any]], str | None]:
@@ -241,6 +249,18 @@ def _most_relevant(rows: list[dict[str, Any]], queries: list[str]) -> list[dict[
     return sorted(rows, key=score, reverse=True)
 
 
+def _spread(rows: list[dict[str, Any]], queries: list[str]) -> list[dict[str, Any]]:
+    """Alterna entre consultas (etapas del recorrido): lo primero que se lee ya las cubre todas."""
+    wanted = [t for q in queries if (t := {w[:6] for w in _norm(q) if len(w) >= 3})]
+    groups: dict[int, list[tuple[float, int, dict[str, Any]]]] = defaultdict(list)
+    for r in rows:
+        words = {w[:6] for w in _norm(f"{r['title']} {r['content']}")}
+        fit, q = max(((len(t & words) / len(t), -i) for i, t in enumerate(wanted)), default=(0.0, 0))
+        groups[-q].append((-fit, r["ordinal"], r))
+    ordered = [[r for *_, r in sorted(g, key=lambda x: (x[0], x[1], str(x[2]["id"])))] for _, g in sorted(groups.items())]
+    return [r for turn in zip_longest(*ordered) for r in turn if r is not None]
+
+
 def area_specialist(ctx: AgentContext) -> dict[str, Any]:
     if ctx.task_input.get("mode") == "answer":
         return direct_answer(ctx)
@@ -252,34 +272,56 @@ def area_specialist(ctx: AgentContext) -> dict[str, Any]:
     if not rows:
         ctx.log("Sin fragmentos no curados que analizar con el LLM", level="info")
         return _result([], 0, [], "", [])
-    rows = _most_relevant(rows, [ctx.task_input["question"], *ctx.deps.get("acquire_published", {}).get("queries", [])])
+    wide = bool(ctx.task_input.get("wide"))
+    queries = ctx.deps.get("acquire_published", {}).get("queries", [])
+    rows = [r for r in rows if r["locator"] != BIBLIOGRAPHIC_LOCATOR] or rows        # la ficha de la obra no afirma nada
+    rows = _spread(rows, queries) if wide and len(queries) > 1 else _most_relevant(rows, [ctx.task_input["question"], *queries])
     ctx.tool("llm.generate")
     ctx.tool("evidence.write")
     spent: list[dict] = []
     errors: list[str] = []
     best: dict[str, Any] | None = None
+    prefix = f"ia-{ctx.run_id[:8]}-"
     for client in llm.clients(False, errors.append, ctx.task_input.get("engine")):
         local = client.provider == "ollama"
-        chosen = rows[: s.ollama_max_chunks if local else s.llm_max_chunks]
-        room = client.max_prompt_chars() - len(SYSTEM) - 1500
-        while len(chosen) > 1 and sum(len(r["content"]) + len(r["title"]) + 150 for r in chosen) > room:
-            chosen = chosen[:-1]
-        try:
-            res, chosen = _ask_fitting(ctx, client, chosen, s.ollama_max_claims if local else s.llm_max_claims, spent)
-        except llm.LLMError as e:
-            spent += [e.usage] if e.usage else []
-            errors.append(str(e))
-            ctx.log(f"{'El modelo local' if local else 'Gemini'} no disponible: {e}", level="warning")
+        factor = s.llm_wide_factor if wide else 1
+        size, max_claims = (s.ollama_max_chunks, s.ollama_max_claims) if local else (s.llm_max_chunks * factor, s.llm_max_claims * factor)
+        readings = s.ollama_wide_readings if local and wide else 1
+        room = client.max_prompt_chars() - len(SYSTEM) - 1500 - len(PART_RULES)
+        _discard_previous(ctx, prefix)
+        total: dict[str, Any] = {"accepted": [], "proposed": 0, "dropped": [], "unanswered": [], "sent": 0, "undated": 0, "model": None}
+        left = rows
+        for n in range(1, readings + 1):
+            chosen = left[:size]
+            while len(chosen) > 1 and sum(len(r["content"]) + len(r["title"]) + 150 for r in chosen) > room:
+                chosen = chosen[:-1]
+            if not chosen:
+                break
+            left = left[len(chosen):]
+            try:
+                res, chosen = _ask_fitting(ctx, client, chosen, max_claims, spent, PART_RULES if readings > 1 else "")
+            except llm.LLMError as e:
+                spent += [e.usage] if e.usage else []
+                errors.append(str(e))
+                ctx.log(f"{'El modelo local' if local else 'Gemini'} no disponible: {e}", level="warning")
+                if total["model"] is None:
+                    break               # no ha funcionado ni una vez: no se insiste
+                continue
+            spent.append(res.usage())
+            accepted, dropped, undated = _store(ctx, res, chosen, topic_id, prefix + (f"{n}-" if readings > 1 else ""))
+            proposed = len(res.data.get("claims", [])) if isinstance(res.data, dict) else 0
+            ctx.log(f"{ROLES.get(ctx.agent_code, 'investigador')}{f', lectura {n} de {readings}' if readings > 1 else ''}: {proposed} afirmaciones "
+                    f"propuestas por {res.model}; {len(accepted)} aceptadas tras verificar las citas",
+                    data={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "usd": round(res.usd, 6)})
+            total["accepted"] += accepted
+            total["dropped"] += dropped
+            total["unanswered"].append(_unanswered(res))
+            total.update(proposed=total["proposed"] + proposed, sent=total["sent"] + len(chosen), undated=total["undated"] + undated, model=res.model)
+        if total["model"] is None:
             continue
-        spent.append(res.usage())
-        _discard_previous(ctx, f"ia-{ctx.run_id[:8]}-")
-        accepted, dropped, undated = _store(ctx, res, chosen, topic_id, f"ia-{ctx.run_id[:8]}-")
-        proposed = len(res.data.get("claims", [])) if isinstance(res.data, dict) else 0
-        ctx.log(f"{ROLES.get(ctx.agent_code, 'investigador')}: {proposed} afirmaciones propuestas por {res.model}; "
-                f"{len(accepted)} aceptadas tras verificar las citas",
-                data={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "usd": round(res.usd, 6)})
-        best = _result(accepted, proposed, dropped, _unanswered(res), spent, chunks_sent=len(chosen), model=res.model, provider=res.provider, undated=undated)
-        if accepted:
+        best = _result(total["accepted"], total["proposed"], total["dropped"], " ".join(x for x in total["unanswered"] if x), spent,
+                       chunks_sent=total["sent"], model=total["model"], provider=client.provider, undated=total["undated"])
+        if best["accepted"]:
             break
     if best is None:
         # Sin modelo la investigación sigue con el corpus verificado; se avisa en la traza en vez de fallar
@@ -287,17 +329,18 @@ def area_specialist(ctx: AgentContext) -> dict[str, Any]:
     return best
 
 
-def _ask_fitting(ctx: AgentContext, client: Any, rows: list[dict[str, Any]], max_claims: int, spent: list[dict],
+def _ask_fitting(ctx: AgentContext, client: Any, rows: list[dict[str, Any]], max_claims: int, spent: list[dict], extra_rules: str = "",
                  ) -> tuple[gemini.LLMResult, list[dict[str, Any]]]:
     """Si la respuesta no cabe, se repite una vez con la mitad más pertinente."""
     try:
-        return _ask(ctx, rows, max_claims=max_claims, max_output_tokens=BATCH_OUTPUT_TOKENS, client=client), rows
+        return _ask(ctx, rows, max_claims=max_claims, max_output_tokens=BATCH_OUTPUT_TOKENS, client=client, extra_rules=extra_rules), rows
     except llm.LLMError as e:
         if not e.truncated or len(rows) < 2:
             raise
         spent += [e.usage] if e.usage else []
         rows = rows[: len(rows) // 2]
-        return _ask(ctx, rows, max_claims=max(1, max_claims // 2), max_output_tokens=BATCH_OUTPUT_TOKENS, client=client), rows
+        return _ask(ctx, rows, max_claims=max(1, max_claims // 2), max_output_tokens=BATCH_OUTPUT_TOKENS, client=client,
+                    extra_rules=extra_rules), rows
 
 
 # ---------------------------------------------------------------- lectura por lotes (investigación profunda)

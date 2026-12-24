@@ -46,3 +46,15 @@ de mostrarlo; que lo sea o no lo decide el modelo.
 
 Si no hay dato, dice «Sin dato exacto» y explica por qué. No se comprueba de forma automática que la explicación interprete bien la
 fuente: por eso siempre muestra sus referencias.
+
+## Qué se puede esperar de cada modelo
+
+Medido con la misma pregunta («cronología de lo que se dijo de Jesucristo desde el Edén hasta su nacimiento»), buscadores reales y sin
+tarjeta gráfica (4 núcleos). Las preguntas que piden un recorrido se leen en 5 partes en vez de una (`CDD_OLLAMA_WIDE_READINGS`).
+
+| Modelo | Tiempo | Resultado |
+|---|---|---|
+| `qwen3:1.7b` | 8 min | 13 hechos, varios ajenos al tema y uno traducido al revés. La web avisa cuando se usa un modelo así de pequeño |
+| `qwen3:4b` | 25 min | 19 hechos sobre el tema, casi sin fechas y con alguna traducción torpe |
+
+Para una cronología extensa, usa la investigación profunda (Gemini).

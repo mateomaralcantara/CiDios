@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from itertools import zip_longest
 from typing import Any
 
 from ...config import get_settings
@@ -42,7 +43,7 @@ QUERY_SCHEMA = {"type": "OBJECT", "properties": {
     "queries_es": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["queries_en", "queries_es"]}
 
 
-def plan_queries(question: str, topic: str | None, client: Any = None) -> tuple[list[str], list[dict]]:
+def plan_queries(question: str, topic: str | None, client: Any = None, wide: bool = False) -> tuple[list[str], list[dict]]:
     """Consultas bibliográficas. Con modelo: 3-5 en inglés y 1-2 en español. Sin él: respaldo determinista.
 
     Si el modelo falla lanza LLMError: quien llama decide el respaldo y deja constancia del motivo."""
@@ -52,11 +53,13 @@ def plan_queries(question: str, topic: str | None, client: Any = None) -> tuple[
             "Eres un bibliotecario académico. Generas consultas breves (3-8 palabras clave) para buscar literatura "
             "académica revisada por pares en OpenAlex, Crossref, Europe PMC y arXiv. Sin operadores booleanos. " + UNDERSTAND,
             f"Pregunta de investigación: {question}\nÁrea: {topic or 'no identificada'}\n"
-            "Devuelve 3-5 consultas en inglés (queries_en) y 1-2 en español (queries_es) que cubran los aspectos "
-            "principales de la pregunta, incluidas posturas en desacuerdo.",
+            + ("La pregunta pide un recorrido. Devuelve 7-8 consultas en inglés (queries_en) y 2 en español (queries_es), cada una sobre "
+               "una etapa, texto, personaje o hito DISTINTO y concreto, de principio a fin." if wide else
+               "Devuelve 3-5 consultas en inglés (queries_en) y 1-2 en español (queries_es) que cubran los aspectos "
+               "principales de la pregunta, incluidas posturas en desacuerdo."),
             QUERY_SCHEMA, max_output_tokens=PLANNER_TOKENS)
         usage.append(res.usage())
-        qs = [q.strip() for q in (res.data.get("queries_en", [])[:5] + res.data.get("queries_es", [])[:2]) if q.strip()]
+        qs = [q.strip() for q in (res.data.get("queries_en", [])[:8 if wide else 5] + res.data.get("queries_es", [])[:2]) if q.strip()]
         if qs:
             return qs, usage
     filler = {"dice", "dicen", "sobre", "segun", "hay", "cual", "cuales", "esta", "este", "estos", "estas", "muestrame",
@@ -76,6 +79,18 @@ def _relevance(question: str, title: str, abstract: str | None) -> float:
     return len(terms & text) / len(terms)
 
 
+def _by_turns(cands: list[Any], queries: list[str], limit: int) -> list[Any]:
+    """Para un recorrido: la mejor obra de cada consulta, luego la segunda… Así ninguna etapa acapara la lectura."""
+    queues: dict[str, list[Any]] = {q: [] for q in queries}
+    for c in cands:
+        c.extra["relevance"] = _relevance(c.extra["query"], c.title, c.abstract)
+        if c.extra["relevance"] >= 0.34:
+            queues[c.extra["query"]].append(c)
+    for q in queues.values():
+        q.sort(key=lambda c: (-c.extra["relevance"], -(c.cited_by or 0)))
+    return [c for group in zip_longest(*queues.values()) for c in group if c is not None][:limit]
+
+
 def bibliographic_discoverer(ctx: AgentContext) -> dict[str, Any]:
     mode = ctx.task_input.get("mode", "published")
     if mode == "deep":
@@ -90,12 +105,12 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
     planner_error = None
     errors: list[str] = []
     queries: list[str] = []
-    engine = ctx.task_input.get("engine")
+    engine, wide = ctx.task_input.get("engine"), bool(ctx.task_input.get("wide"))
     if llm.configured(engine=engine):
         ctx.tool("llm.generate")
         for client in llm.clients(False, errors.append, engine):
             try:
-                queries, used = plan_queries(question, topic, client)
+                queries, used = plan_queries(question, topic, client, wide)
                 usage += used
                 break
             except llm.LLMError as e:
@@ -119,6 +134,8 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
                 ctx.log(f"{src}: {rep.error}", level="warning")
                 if rep.error and ("429" in rep.error or "401" in rep.error or "403" in rep.error):
                     break   # no insistir con un repositorio que rechaza las peticiones
+            for c in rep.candidates:
+                c.extra["query"] = q
             cands += rep.candidates
     # deduplicar por DOI/título, descartar retractadas, ordenar por pertinencia y citas
     seen, unique, retracted = set(), [], 0
@@ -133,7 +150,7 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
         c.extra["relevance"] = _relevance(question + " " + " ".join(queries), c.title, c.abstract)
         unique.append(c)
     unique.sort(key=lambda c: (-c.extra["relevance"], -(c.cited_by or 0)))
-    picked = [c for c in unique if c.extra["relevance"] >= 0.15][: s.published_max_works]
+    picked = _by_turns(unique, queries, s.published_wide_works) if wide else [c for c in unique if c.extra["relevance"] >= 0.15][: s.published_max_works]
     # Texto completo de acceso abierto (Europe PMC) cuando la licencia permite reproducirlo
     full_texts = 0
     epmc = EuropePMCConnector()

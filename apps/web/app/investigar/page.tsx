@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { InvestigationList } from "@/components/InvestigationList";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { asksForJourney, tooSmall } from "@/lib/question";
 import { clearDraft, readDraft, saveDraft } from "@/lib/draft";
 
 // Solo rellenan el cuadro: nunca lanzan nada
@@ -78,6 +79,10 @@ export default function Investigar() {
               <strong>{t}</strong><span className="muted mt-1 block text-xs">{desc}</span>
             </label>))}
         </fieldset>
+        {mode !== "deep" && asksForJourney(prompt) && (
+          <p className="rounded-lg bg-amber-100 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" data-testid="suggest-deep">
+            Tu pregunta pide un recorrido largo. En Rápida saldrán pocos hechos, casi sin fechas{engine === "ollama" ? ", y sin tarjeta gráfica puede tardar 10 a 25 minutos" : ""}; para esto conviene{" "}
+            <button type="button" className="font-semibold underline" onClick={() => setMode("deep")}>Profunda</button> (Gemini, con coste).</p>)}
         {engines && (
           <fieldset className="grid gap-3 text-sm sm:grid-cols-2" data-testid="engines">
             <legend className="mb-2 font-semibold">Motor de IA (quién lee las obras)</legend>
@@ -86,6 +91,7 @@ export default function Investigar() {
               <label key={id} className={`card p-3 ${usable(id) ? "cursor-pointer" : "opacity-60"} ${engine === id ? "ring-2 ring-amber-500" : ""}`}>
                 <input type="radio" name="engine" value={id} disabled={!usable(id)} checked={engine === id} onChange={() => setChosen(id)} data-testid={`engine-${id}`} className="mr-2" />
                 <strong>{t}</strong>{engines[id].model && <span className="muted"> · {engines[id].model}</span>}
+                {id === "ollama" && tooSmall(engines[id].model) && <span className="mt-1 block text-xs font-semibold text-amber-800 dark:text-amber-300" data-testid="small-model">Este modelo es muy pequeño y comete errores al traducir. Mejor: ollama pull qwen3:4b</span>}
                 <span className="muted mt-1 block text-xs">{engines[id].reason ?? (id === "ollama" && mode === "deep" ? "La investigación profunda solo funciona con Gemini." : desc)}</span>
               </label>))}
             {engines.ollama.enabled && !engines.ollama.model && <button type="button" className="text-left text-xs underline" onClick={loadEngines}>Volver a comprobar Ollama</button>}

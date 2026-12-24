@@ -91,7 +91,9 @@ def _point(raw: Any, by_ref: dict[str, dict[str, Any]], *, science: bool, litera
     if measures.lower() == datum.lower() or not _grounded(measures, cited):
         measures = ""
     if literal:      # los modelos pequeños adornan la explicación con lo que saben: se usan las afirmaciones citadas, tal cual
-        kept = ([] if datum or not science else [f"{NO_DATUM} Lo más cercano que documentan:"]) + [c["statement"] for c in cited if _grounded(c["statement"], [c])][:2]
+        # Si la redacción lleva una cifra que la cita no da, se muestra la propia cita
+        facts = [c["statement"] if _grounded(c["statement"], [c]) else f"«{c['evidence'][0]['exact_fragment']}»" for c in cited if c["evidence"]][:2]
+        kept = ([f"{NO_DATUM} Lo más cercano que documentan:"] if science and not datum and facts else []) + facts
     if not datum and not kept:
         return None, notes
     certainty = raw.get("certainty") if raw.get("certainty") in CERTAINTY else "none"

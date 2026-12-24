@@ -9,19 +9,23 @@ import pytest
 
 from cdd import net
 from cdd.config import get_settings
+from cdd.connectors.base import Candidate
 from cdd.db import service_tx
 from cdd.evidence.figures import figures_in
 from cdd.evidence.quotes import locate
 from cdd.experience.contracts import Answer, KnowledgePacket, packet_hash
 from cdd.harness import engine
 from cdd.harness.agents.answer import NO_DATUM, compose, without_model
+from cdd.harness.agents.discovery import _by_turns
 from cdd.harness.agents.extraction import SCHEMA
+from cdd.harness.agents.governance import is_wide
 from cdd.providers import llm, ollama
 
 QUESTION = "¿Cuántos años tiene el universo según el Big Bang?"
 ABSTRACT = ("We present cosmological results from the full mission measurements of the cosmic microwave background anisotropies. "
             "The age of the universe is found to be 13.787 ± 0.020 billion years, in agreement with the standard Big Bang model, "
             "and the results remain consistent with a spatially flat cosmology dominated by dark energy and cold dark matter.")
+JOURNEY = "¿Qué edad se ha dado al universo a lo largo de la historia?"
 QUOTE = "The age of the universe is found to be 13.787 ± 0.020 billion years"
 
 
@@ -229,10 +233,10 @@ def local(monkeypatch):
     yield s
     with service_tx() as c:
         c.execute("delete from public.claims where run_id in (select r.id from public.harness_runs r join public.investigations i "
-                  "on i.id=r.investigation_id where i.prompt=%s)", (QUESTION,))
-        c.execute("delete from public.investigations where prompt=%s", (QUESTION,))
-        c.execute("delete from public.documents where doi='10.77/age'")
-        c.execute("delete from public.bibliographic_references where doi='10.77/age'")
+                  "on i.id=r.investigation_id where i.prompt = any(%s))", ([QUESTION, JOURNEY],))
+        c.execute("delete from public.investigations where prompt = any(%s)", ([QUESTION, JOURNEY],))
+        c.execute("delete from public.documents where doi like '10.77/%'")
+        c.execute("delete from public.bibliographic_references where doi like '10.77/%'")
 
 
 def run(user, prefs=None):
@@ -329,3 +333,45 @@ def test_deep_never_uses_the_local_model(local, monkeypatch):
     monkeypatch.setattr(local, "gemini_api_key", "k")
     assert [c.provider for c in llm.clients(True, print)] == ["gemini"]
     assert [c.provider for c in llm.clients(False, print)] == ["ollama", "gemini"]
+
+
+def test_the_nearest_fact_is_never_announced_and_then_omitted():
+    c = {"A1": claim("c1", "empirical_fact", "Mateo se escribió en el año 85.", "the infancy narratives of Matthew and Luke")}
+    a, _ = compose(science(datum=""), c, "m", literal=True)
+    assert a.science.explanation.endswith("documentan: «the infancy narratives of Matthew and Luke»")
+
+
+@pytest.mark.parametrize("prompt,wide", [
+    ("presenta en orden cronológico qué se dijo sobre Jesucristo desde el huerto del Edén hasta antes de su nacimiento", True),
+    ("¿Cómo se ha respondido al problema del mal a lo largo de la historia?", True), ("Hazme una línea de tiempo del universo", True),
+    ("¿Cuántos años tiene el universo?", False), ("¿Cuánto hace que vivió Adán?", False), ("Investiga el Códice de Alepo", False)])
+def test_journeys_are_told_apart_from_data(prompt, wide):
+    assert is_wide(prompt) is wide
+
+
+def test_works_are_chosen_by_turns_between_stages():
+    def c(q, title, n):
+        return Candidate(source="openalex", raw_id=f"{q}{n}", title=title, authors=[], year=2000, abstract=title, cited_by=n, extra={"query": q})
+    many = [c("isaiah servant", "Isaiah servant song", n) for n in range(20)]
+    got = _by_turns([*many, c("micah bethlehem", "Micah Bethlehem ruler", 0), c("micah bethlehem", "Cooking rice", 9)], ["isaiah servant", "micah bethlehem"], 4)
+    assert [x.extra["query"] for x in got] == ["isaiah servant", "micah bethlehem", "isaiah servant", "isaiah servant"]
+
+
+def test_a_journey_is_read_in_several_parts(local, user, monkeypatch):
+    def three_works(req: httpx.Request) -> httpx.Response:
+        res = handler(req)
+        if req.url.host != "api.openalex.org" or res.status_code != 200:
+            return res
+        w = res.json()["results"][0]
+        extra = {f"part{n}": [200 + n] for n in range(3)}
+        return httpx.Response(200, json={"results": [{**w, "id": f"{w['id']}{n}", "doi": f"https://doi.org/10.77/age{n}", "display_name": f"{w['display_name']} {n}",
+                                                      "abstract_inverted_index": {**w["abstract_inverted_index"], f"part{n}": extra[f"part{n}"]}} for n in range(3)]})
+    monkeypatch.setattr(net, "TRANSPORT", httpx.MockTransport(three_works))
+    monkeypatch.setattr(local, "ollama_max_chunks", 1)
+    r = engine.create_investigation(user, JOURNEY, {"engine": "ollama"}, force_new=True)
+    assert engine.process_run(r["run_id"]) == "READY"
+    with service_tx() as conn:
+        out = conn.execute("select output from harness_tasks where run_id=%s and task_key='extract'", (r["run_id"],)).fetchone()["output"]
+        k = conn.execute("select knowledge_packet k from experiences where run_id=%s", (r["run_id"],)).fetchone()["k"]
+    # Tres lecturas, una por obra; la ficha bibliográfica no gasta ninguna
+    assert k["dimensions"]["question"]["wide"] and out["chunks_sent"] == 3 and out["accepted"] == 3

@@ -268,7 +268,8 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
     limitations += [w for w in ver["warnings"] if "en línea" not in w]
     used_keys = {e.citation_key for c in pclaims for e in c.evidence}
     entries = [BibEntry(**{k: v for k, v in e.items() if k in BibEntry.model_fields}) for e in bib["entries"] if e["key"] in used_keys]
-    dims: dict[str, Any] = {"library": {"claims_curated": sum(c.origin == "curated" for c in pclaims)}}
+    dims: dict[str, Any] = {"library": {"claims_curated": sum(c.origin == "curated" for c in pclaims)},
+                            "question": {"wide": bool((run["intent"] or {}).get("wide"))}}
     with ctx.as_owner() as conn:
         dims["memory"] = origins(conn, [c.id for c in pclaims], ctx.run_id)
     if "acquire_published" in ctx.deps:
