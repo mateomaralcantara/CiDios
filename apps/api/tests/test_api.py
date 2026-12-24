@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from cdd.db import service_tx
 from cdd.harness import engine
 from cdd.main import app
 
@@ -164,3 +165,28 @@ def test_publish_flow(client, run):
 def test_user_cannot_control_others_runs(client, run):
     assert client.post(f"/v1/runs/{run['run_id']}/cancel", headers=tok(client, "user2")).status_code == 404
     assert client.post(f"/v1/runs/{run['run_id']}/approve", headers=tok(client, "user")).status_code == 403
+
+
+def test_history_and_works_show_what_was_found(client, run):
+    h = tok(client, "user")
+    mine = next(i for i in client.get("/v1/investigations", headers=h).json() if i["run_id"] == run["run_id"])
+    assert mine["claims"] >= 25 and mine["state"] in ("READY", "PUBLISHED") and mine["model"] is None
+    exp = client.get(f"/v1/experiences/{run['experience_id']}", headers=h).json()
+    claim = exp["knowledge_packet"]["claims"][0]
+    doc = client.get(f"/v1/library/documents/{claim['evidence'][0]['document']['id']}", headers=h).json()
+    fact = next(f for f in doc["facts"] if f["claim_id"] == claim["id"])
+    assert fact["statement"] == claim["statement"] and fact["fragment"] == claim["evidence"][0]["fragment"]
+
+
+def test_a_work_links_only_to_your_own_investigations(client, run):
+    with service_tx() as c:
+        doc = c.execute("""insert into public.documents (slug, title, doc_kind, license_code, rights_statement, content_sha256, body, visibility, provenance)
+                           select 'obra-prueba-historial', 'Obra', doc_kind, license_code, rights_statement, repeat('a', 64), body, 'public',
+                                  jsonb_build_object('run_id', %s::text) from public.documents limit 1 returning id""", (run["run_id"],)).fetchone()["id"]
+    try:
+        get = lambda **k: client.get(f"/v1/library/documents/{doc}", **k).json()["investigations"]  # noqa: E731
+        assert [i["run_id"] for i in get(headers=tok(client, "user"))] == [run["run_id"]]
+        assert get(headers=tok(client, "user2")) == [] and get() == []
+    finally:
+        with service_tx() as c:
+            c.execute("delete from public.documents where id=%s", (doc,))

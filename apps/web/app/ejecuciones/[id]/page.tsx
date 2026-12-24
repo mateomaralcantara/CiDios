@@ -158,6 +158,7 @@ export default function RunPage() {
                 <span className="rs-icon" aria-hidden="true">{i < stepIdx ? "✓" : s.icon}</span>{s.label}
               </li>))}
           </ol>
+          <p className="muted mt-4 text-sm" data-testid="safe-to-leave">Puedes ir a otra pantalla: la investigación sigue sola y el resultado queda en <Link className="underline" href="/investigaciones">Mis investigaciones</Link>.</p>
           {feed.length > 0 && (
             <ul className="rs-feed prose-left mx-auto mt-6 max-w-3xl space-y-2 text-sm" aria-live="polite">
               {feed.map((e) => <li key={e.id} className="card px-4 py-2"><span className="muted mr-2">{new Date(e.created_at).toLocaleTimeString("es")}</span>{e.message}</li>)}
@@ -177,7 +178,7 @@ export default function RunPage() {
           <p className="mt-1 text-sm">{r.result.message}</p>
           {r.result.suggestions && <ul className="list-disc mt-2 pl-5 text-sm">{r.result.suggestions.map((x) => <li key={x}>{x}</li>)}</ul>}
           {!!r.result.works?.length && <div className="mt-3 text-sm"><p className="font-semibold">Obras encontradas</p>
-            <ul className="mt-1">{r.result.works.map((w) => <li key={w.id}><Link className="underline" href={`/biblioteca/${w.id}`}>{w.title}</Link></li>)}</ul></div>}
+            <ul className="mt-1">{r.result.works.map((w) => <li key={w.id}><Link className="underline" target="_blank" href={`/biblioteca/${w.id}`}>{w.title}</Link></li>)}</ul></div>}
           {isOwner && r.result.cause && <p className="muted mt-3 text-xs" data-testid="no-evidence-cause">Motivo técnico: {r.result.cause}</p>}
         </div>)}
 

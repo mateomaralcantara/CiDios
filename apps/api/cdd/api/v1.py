@@ -137,10 +137,20 @@ def document(doc_id: str, p: Principal = Depends(get_principal)) -> dict[str, An
                                  from public.document_chunks where document_id=%s order by ordinal""", (doc_id,)).fetchall()
         refs = conn.execute("select * from public.bibliographic_references where id = any(%s::uuid[])", (d["cites"],)).fetchall()
         lic = conn.execute("select * from public.licenses where code=%s", (d["license_code"],)).fetchone()
+        facts = conn.execute("""select c.id as claim_id, c.statement, c.asserted_by, nullif(c.date_label, '') as date_label, c.run_id,
+                                  l.exact_fragment as fragment, l.locator, l.stance::text as stance
+                                from public.evidence_links l join public.claims c on c.id = l.claim_id
+                                join public.document_chunks ch on ch.id = l.chunk_id
+                                where ch.document_id = %s order by c.date_start nulls last, c.slug limit 100""", (doc_id,)).fetchall()
+        runs = {str(f["run_id"]) for f in facts if f["run_id"]} | {str((d["provenance"] or {}).get("run_id") or "")} - {""}
+        used = conn.execute("""select r.id as run_id, i.prompt, i.created_at from public.harness_runs r
+                               join public.investigations i on i.id = r.investigation_id
+                               where r.id::text = any(%s) and i.owner_id = %s order by i.created_at desc limit 20""",
+                            (list(runs), p.user_id)).fetchall() if p.is_authenticated else []
     if not lic["allows_full_text"]:
         for c in chunks:
             c["content"] = c["content"][:280] + ("…" if len(c["content"]) > 280 else "")
-    return _jsonable({"document": d, "chunks": chunks, "references": refs, "license": lic})
+    return _jsonable({"document": d, "chunks": chunks, "references": refs, "license": lic, "facts": facts, "investigations": used})
 
 
 class DocumentIn(BaseModel):
@@ -226,8 +236,15 @@ def create_investigation(body: InvestigationIn, p: Principal = Depends(require_u
 def my_investigations(p: Principal = Depends(require_user)) -> list[dict[str, Any]]:
     with user_tx(p.claims) as conn:
         rows = conn.execute("""select i.id, i.prompt, i.status, i.created_at, i.intent, coalesce(i.preferences->>'search_mode', 'quick') as search_mode,
-                                 r.id as run_id, r.state::text as state, r.spent_usd, r.result
+                                 r.id as run_id, r.state::text as state, r.spent_usd, r.result,
+                                 jsonb_array_length(e.knowledge_packet->'claims') as claims,
+                                 (e.knowledge_packet#>>'{dimensions,published,documents}')::int as works,
+                                 coalesce(e.knowledge_packet#>>'{dimensions,llm,model}', e.knowledge_packet#>>'{answer,model}') as model,
+                                 nullif(e.knowledge_packet#>>'{answer,science,datum}', '') as datum,
+                                 nullif(e.knowledge_packet#>>'{answer,science,measures}', '') as measures,
+                                 (e.knowledge_packet#>>'{answer,science,exact}')::boolean as exact
                                from public.investigations i left join public.harness_runs r on r.investigation_id=i.id
+                               left join public.experiences e on e.run_id = r.id
                                where i.owner_id = %s order by i.created_at desc limit 100""", (p.user_id,)).fetchall()
     return _jsonable(rows)
 

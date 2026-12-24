@@ -77,7 +77,7 @@ function Sources({ c, onClose }: { c: PacketClaim; onClose: () => void }) {
             <span className="ui chip mr-2 bg-stone-100 dark:bg-stone-800">{STANCE_LABEL[e.stance]}</span>
             {e.tier ? <span className={`ui chip mr-2 ${TIER_STYLE[e.tier] ?? ""}`}>{e.tier}</span> : null}“{e.fragment}”
             <div className="ui muted mt-2 text-xs">
-              Fuente: <Link className="underline" href={`/biblioteca/${e.document.id}`}>{e.document.title}</Link>, «{e.locator}» · licencia {e.document.license_code}
+              Fuente: <Link className="underline" target="_blank" href={`/biblioteca/${e.document.id}`}>{e.document.title}</Link>, «{e.locator}» · licencia {e.document.license_code}
               {e.reference && <><br />Resume: {e.reference.authors.join(", ")}, <em>{e.reference.title}</em>{e.reference.container_title ? `, ${e.reference.container_title}` : ""}{e.reference.year ? ` (${e.reference.year})` : ""}</>}
               <br />Verificación: {e.verification === "fragment_verified" ? "cita literal comprobada" : e.verification}{e.verification_notes.length ? ` — ${e.verification_notes.join("; ")}` : ""}
             </div>

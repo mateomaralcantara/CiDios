@@ -22,10 +22,18 @@ const CLEAR_SW = `if('serviceWorker' in navigator){(async()=>{
   if(navigator.serviceWorker.controller)location.reload();
 })().catch(()=>{})}`;
 
+// El traductor del navegador envuelve los textos en <font>; React ya no los encuentra al actualizar y la página se queda en blanco.
+// Se tolera ese caso en vez de fallar (https://github.com/facebook/react/issues/11538).
+const SURVIVE_TRANSLATION = `(()=>{const P=Node.prototype,rm=P.removeChild,ins=P.insertBefore;
+const at=(p,c)=>{let n=c;while(n&&n.parentNode!==p)n=n.parentNode;return n};
+P.removeChild=function(c){if(c&&c.parentNode!==this){const n=at(this,c);if(n)rm.call(this,n);return c}return rm.call(this,c)};
+P.insertBefore=function(c,r){if(r&&r.parentNode!==this){return ins.call(this,c,at(this,r))}return ins.call(this,c,r)}})()`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es">
       <body className="min-h-screen">
+        <script dangerouslySetInnerHTML={{ __html: SURVIVE_TRANSLATION }} />
         <AuthProvider>
           <a href="#main" className="sr-only focus:not-sr-only ui p-2">Saltar al contenido</a>
           <Nav />

@@ -214,7 +214,7 @@ function Lens({ item, bib, onPrev, onNext, onClose, index, total }: {
                     <span className="chip mr-2 bg-stone-100 dark:bg-stone-800">{STANCE_LABEL[e.stance]}</span>
                     {e.citation_key ? <strong className="mr-1">[{e.citation_key}]</strong> : null}
                     {b ? <>{b.authors.slice(0, 2).join(", ")}{b.authors.length > 2 ? " et al." : ""}{b.year ? ` (${b.year})` : ""}. <em>{b.title}</em>{b.tier_label ? ` · ${b.tier_label}` : ""}</>
-                      : <Link className="underline" href={`/biblioteca/${e.document.id}`}>{e.document.title}</Link>}
+                      : <Link className="underline" target="_blank" href={`/biblioteca/${e.document.id}`}>{e.document.title}</Link>}
                     {e.locator ? ` · «${e.locator}»` : ""}
                   </div>
                 </blockquote>);

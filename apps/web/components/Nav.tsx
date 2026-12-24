@@ -23,11 +23,11 @@ export function Nav() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   const staff = session?.role === "owner" || session?.role === "editor";
-  const links = [...LINKS, ...(staff ? [{ href: "/revision", label: "Revisión" }] : []),
+  const links = [...LINKS, ...(session ? [{ href: "/investigaciones", label: "Mis investigaciones" }] : []), ...(staff ? [{ href: "/revision", label: "Revisión" }] : []),
                  ...(session?.role === "owner" ? [{ href: "/admin", label: "Centro de control" }] : [])];
-  const isActive = (href: string) => (href === "/" ? path === "/" || path?.startsWith("/areas") : path?.startsWith(href));
+  const isActive = (href: string) => (href === "/" ? path === "/" || path?.startsWith("/areas") : path === href || path?.startsWith(`${href}/`) || (href === "/investigaciones" && path?.startsWith("/ejecuciones")));
   return (
-    <header className="ui sticky top-0 z-30 border-b backdrop-blur-md"
+    <header translate="no" className="ui sticky top-0 z-30 border-b backdrop-blur-md"
       style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--bg) 82%, transparent)" }}>
       <nav className={`mx-auto flex max-w-6xl flex-col items-center px-4 text-center transition-all duration-300 ${compact ? "gap-1 py-2 md:flex-row md:justify-between" : "gap-2 pb-4 pt-5"}`}
         aria-label="Principal">

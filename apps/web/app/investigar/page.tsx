@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { api, formatDate } from "@/lib/api";
+import { InvestigationList } from "@/components/InvestigationList";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 // Solo rellenan el cuadro: nunca lanzan nada
@@ -12,15 +13,10 @@ const EXAMPLES = [
   "¿Cómo se transmitieron los textos bíblicos desde sus testimonios más antiguos?",
 ];
 
-const STATE_LABEL: Record<string, string> = {
-  READY: "Lista", PUBLISHED: "Publicada", FAILED: "No completada", CANCELLED: "Cancelada", PARTIAL: "Sin evidencia",
-  PAUSED: "En pausa", AWAITING_APPROVAL: "Esperando aprobación", BUDGET_EXHAUSTED: "Detenida",
-};
+const DRAFT = "cdd.borrador";
 
 interface Engine { enabled: boolean; model: string | null; reason: string | null }
 type EngineId = "ollama" | "gemini";
-
-interface Inv { id: string; prompt: string; status: string; created_at: string; run_id: string; state: string; spent_usd: string; search_mode?: string; result: { experience_id?: string } }
 
 export default function Investigar() {
   const { session, ready } = useAuth();
@@ -31,10 +27,21 @@ export default function Investigar() {
   const [mode, setMode] = useState<"quick" | "deep" | null>(null);
   const [engines, setEngines] = useState<Record<EngineId, Engine> | null>(null);
   const [chosen, setChosen] = useState<EngineId | null>(null);
-  const [list, setList] = useState<Inv[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (session) api<Inv[]>("/v1/investigations", { token: session.token }).then(setList).catch(() => null); }, [session]);
+  // Lo escrito se conserva aunque se cambie de pantalla; se borra al lanzar la investigación
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    try {
+      const d = JSON.parse(sessionStorage.getItem(DRAFT) ?? "null");
+      if (d) { setPrompt(d.prompt ?? ""); setMode(d.mode ?? null); setModality(d.modality ?? ""); setLevel(d.level ?? "general"); setChosen(d.chosen ?? null); }
+    } catch { /* borrador ilegible: se ignora */ }
+    setRestored(true);
+  }, []);
+  useEffect(() => {
+    if (!restored || busy) return;
+    try { sessionStorage.setItem(DRAFT, JSON.stringify({ prompt, mode, modality, level, chosen })); } catch { /* sin espacio */ }
+  }, [restored, busy, prompt, mode, modality, level, chosen]);
   const loadEngines = useCallback(() => { if (session) api<Record<EngineId, Engine>>("/v1/engines", { token: session.token }).then(setEngines).catch(() => null); }, [session]);
   useEffect(() => { loadEngines(); }, [loadEngines]);
   const usable = (id: EngineId) => !!engines?.[id].model && !(id === "ollama" && mode === "deep");
@@ -53,6 +60,7 @@ export default function Investigar() {
           if (engine && mode === "quick") prefs.engine = engine;
           if (mode === "deep") { prefs.search_mode = "deep"; if (!modality) prefs.modality = "timeline"; }
           const r = await api<{ run_id: string; reused: boolean }>("/v1/investigations", { token: session!.token, body: { prompt, preferences: prefs } });
+          sessionStorage.removeItem(DRAFT);
           router.push(`/ejecuciones/${r.run_id}${r.reused ? "?reutilizada=1" : ""}`);
         } catch (er) { setErr((er as Error).message); setBusy(false); }
       }}>
@@ -97,15 +105,7 @@ export default function Investigar() {
         {err && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{err}</p>}
       </form>
       <h2 className="mb-3 mt-10 text-2xl font-semibold">Mis investigaciones</h2>
-      <div className="ui space-y-2">{list.map((i) => (
-        <div key={i.id} className="card flex flex-wrap items-center gap-3 p-3 text-sm">
-          <span className="chip bg-stone-100 dark:bg-stone-800">{STATE_LABEL[i.state] ?? "Investigando…"}</span>
-          {i.search_mode === "deep" && <span className="chip bg-amber-100 dark:bg-amber-950">Profunda</span>}
-          <span className="flex-1 truncate" title={i.prompt}>{i.prompt}</span>
-          <span className="muted">{formatDate(i.created_at)}</span>
-          <Link className="underline" href={`/ejecuciones/${i.run_id}`}>Ver investigación</Link>
-          {i.result?.experience_id && <Link className="accent underline" href={`/experiencias/${i.result.experience_id}`}>Experiencia</Link>}
-        </div>))}</div>
+      <InvestigationList limit={5} />
     </div>
   );
 }
