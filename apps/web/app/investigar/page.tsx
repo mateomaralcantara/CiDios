@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { InvestigationList } from "@/components/InvestigationList";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { clearDraft, readDraft, saveDraft } from "@/lib/draft";
 
 // Solo rellenan el cuadro: nunca lanzan nada
 const EXAMPLES = [
@@ -12,8 +13,6 @@ const EXAMPLES = [
   "¿Qué relación han tenido la ciencia y la fe desde la Antigüedad hasta hoy?",
   "¿Cómo se transmitieron los textos bíblicos desde sus testimonios más antiguos?",
 ];
-
-const DRAFT = "cdd.borrador";
 
 interface Engine { enabled: boolean; model: string | null; reason: string | null }
 type EngineId = "ollama" | "gemini";
@@ -30,18 +29,17 @@ export default function Investigar() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Lo escrito se conserva aunque se cambie de pantalla; se borra al lanzar la investigación
+  const [again, setAgain] = useState<string>();
   const [restored, setRestored] = useState(false);
   useEffect(() => {
-    try {
-      const d = JSON.parse(sessionStorage.getItem(DRAFT) ?? "null");
-      if (d) { setPrompt(d.prompt ?? ""); setMode(d.mode ?? null); setModality(d.modality ?? ""); setLevel(d.level ?? "general"); setChosen(d.chosen ?? null); }
-    } catch { /* borrador ilegible: se ignora */ }
+    const d = readDraft();
+    if (d) { setPrompt(d.prompt ?? ""); setMode(d.mode ?? null); setModality(d.modality ?? ""); setLevel(d.level ?? "general"); setChosen(d.chosen ?? null); setAgain(d.again); }
     setRestored(true);
   }, []);
   useEffect(() => {
     if (!restored || busy) return;
-    try { sessionStorage.setItem(DRAFT, JSON.stringify({ prompt, mode, modality, level, chosen })); } catch { /* sin espacio */ }
-  }, [restored, busy, prompt, mode, modality, level, chosen]);
+    saveDraft({ prompt, mode, modality, level, chosen, again });
+  }, [restored, busy, prompt, mode, modality, level, chosen, again]);
   const loadEngines = useCallback(() => { if (session) api<Record<EngineId, Engine>>("/v1/engines", { token: session.token }).then(setEngines).catch(() => null); }, [session]);
   useEffect(() => { loadEngines(); }, [loadEngines]);
   const usable = (id: EngineId) => !!engines?.[id].model && !(id === "ollama" && mode === "deep");
@@ -59,8 +57,8 @@ export default function Investigar() {
           if (modality) prefs.modality = modality;
           if (engine && mode === "quick") prefs.engine = engine;
           if (mode === "deep") { prefs.search_mode = "deep"; if (!modality) prefs.modality = "timeline"; }
-          const r = await api<{ run_id: string; reused: boolean }>("/v1/investigations", { token: session!.token, body: { prompt, preferences: prefs } });
-          sessionStorage.removeItem(DRAFT);
+          const r = await api<{ run_id: string; reused: boolean }>("/v1/investigations", { token: session!.token, body: { prompt, preferences: prefs, force_new: again === prompt } });
+          clearDraft();
           router.push(`/ejecuciones/${r.run_id}${r.reused ? "?reutilizada=1" : ""}`);
         } catch (er) { setErr((er as Error).message); setBusy(false); }
       }}>

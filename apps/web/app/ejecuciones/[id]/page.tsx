@@ -6,6 +6,7 @@ import { AnswerCard } from "@/components/AnswerCard";
 import { Chronosphere } from "@/components/Chronosphere";
 import { API_URL, api, formatDate, formatUsd, freshToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { saveDraft } from "@/lib/draft";
 import { streamEvents } from "@/lib/sse";
 import type { Experience, KnowledgePacket } from "@/lib/types";
 
@@ -174,11 +175,11 @@ export default function RunPage() {
         <div className="card mx-auto mt-6 max-w-2xl p-5" role="alert">
           <p className="text-lg font-semibold">La investigación no pudo completarse</p>
           {isOwner && r.error && <p className="muted mt-1 text-sm">{r.error}</p>}
-          <Link className="btn btn-primary mt-4" href="/investigar">Intentarlo de nuevo</Link>
         </div>)}
       {r.result?.no_evidence && (
         <div className="card mx-auto mt-6 max-w-3xl p-5" role="status" data-testid="no-evidence">
           <p className="text-lg font-semibold">Sin evidencia suficiente</p>
+          <p className="muted text-xs">Resultado del {formatDate(r.created_at)}. Se guarda tal como salió; si el programa ha mejorado desde entonces, repite la pregunta.</p>
           <p className="mt-1 text-sm">{r.result.message}</p>
           {r.result.suggestions && <ul className="list-disc mt-2 pl-5 text-sm">{r.result.suggestions.map((x) => <li key={x}>{x}</li>)}</ul>}
           {!!r.result.works?.length && <div className="mt-3 text-sm"><p className="font-semibold">Obras encontradas</p>
@@ -191,6 +192,8 @@ export default function RunPage() {
         {r.result?.experience_id && <Link data-testid="open-experience" className="btn btn-primary" href={`/experiencias/${r.result.experience_id}`}>Abrir experiencia completa →</Link>}
         {isOwner && r.state === "READY" && <button className="btn btn-primary" data-testid="publish" onClick={() => act("publish")}>Aprobar y publicar</button>}
         {isOwner && r.state === "AWAITING_APPROVAL" && <button className="btn btn-primary" onClick={() => act("approve")}>Aprobar</button>}
+        {!running && <Link className={`btn ${finished ? "" : "btn-primary"}`} data-testid="repeat" href="/investigar"
+          onClick={() => saveDraft({ prompt: d.investigation.prompt, again: d.investigation.prompt })}>Investigar de nuevo esta pregunta</Link>}
         {["PAUSED", "BUDGET_EXHAUSTED"].includes(r.state) && <button className="btn" onClick={() => act("resume")}>Reanudar</button>}
         {running && <button className="btn" onClick={() => act("cancel")}>Cancelar</button>}
       </div>
