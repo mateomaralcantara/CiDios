@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_timeout_s: float = 90.0
+    gemini_image_model: str = "gemini-2.5-flash-image"      # solo para python -m cdd.portraits
+    gemini_image_usd: float = 0.039                       # precio aproximado por foto
     # Precios en USD por millón de tokens: compruébalos en https://ai.google.dev/pricing y ajústalos.
     gemini_input_usd_per_mtok: float = 0.30
     gemini_output_usd_per_mtok: float = 2.50

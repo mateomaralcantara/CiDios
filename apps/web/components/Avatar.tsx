@@ -1,5 +1,8 @@
-// Retratos propios de los agentes, dibujados en el navegador: sin imágenes externas ni coste.
+"use client";
+// Retratos de los agentes: su foto si existe (public/agentes) y, si no, un dibujo propio hecho en el navegador.
 // Cada uno sale de su código, así que un agente tiene siempre la misma cara. El emblema dice su oficio.
+
+import { useHasPhoto } from "@/components/Portraits";
 
 const ICONS: Record<string, string> = {
   book: "M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v13",
@@ -77,6 +80,7 @@ const HAIRSTYLES = [
 ];
 
 export function Avatar({ code, size = 48, title, badge = true, className = "" }: { code: string; size?: number; title?: string; badge?: boolean; className?: string }) {
+  const photo = useHasPhoto(code);
   const h = hash(code), pick = <T,>(list: T[], shift: number) => list[(h >>> shift) % list.length];
   const moderator = code === "user";
   const hue = hueOf(code), skin = pick(SKIN, 3), hair = pick(HAIR, 7), wear = pick(WEAR, 11), style = (h >>> 15) % HAIRSTYLES.length;
@@ -98,7 +102,7 @@ export function Avatar({ code, size = 48, title, badge = true, className = "" }:
         <clipPath id={`${id}-c`}><circle cx="50" cy="50" r="48" /></clipPath>
       </defs>
       <circle cx="50" cy="50" r="48" fill={`url(#${id})`} />
-      <g clipPath={`url(#${id}-c)`}>
+      {photo ? <image href={`/agentes/${code}.webp`} x="2" y="2" width="96" height="96" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${id}-c)`} /> : <g clipPath={`url(#${id}-c)`}>
         <circle cx="78" cy="18" r="26" fill="#fff" opacity=".13" />
         <path d="M14 100C16 72 84 72 86 100Z" fill={wear} />
         <path d="M43 64h14v14c-4 5-10 5-14 0Z" fill={skin} />
@@ -113,7 +117,7 @@ export function Avatar({ code, size = 48, title, badge = true, className = "" }:
         <path d="M50 50q-2 7 1 8" stroke="#000" strokeOpacity=".18" strokeWidth="1.6" fill="none" strokeLinecap="round" />
         <path d="M43 63q7 5 14 0" stroke={beard ? "#fbe9df" : "#8c3f33"} strokeWidth="2.2" fill="none" strokeLinecap="round" />
         {glasses && <g stroke="#2a1b12" strokeWidth="1.7" fill="none"><circle cx="42" cy="49" r="7" /><circle cx="58" cy="49" r="7" /><path d="M49 48q1-2 2 0" /></g>}
-      </g>
+      </g>}
       <circle cx="50" cy="50" r="48" fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="2" />
       {badge && <g transform="translate(62 62)"><circle cx="18" cy="18" r="18" fill="#fffdf9" stroke={colorOf(code)} strokeWidth="3" />
         <path d={icon} transform="translate(6 6)" fill="none" stroke="#3b2a1c" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></g>}
