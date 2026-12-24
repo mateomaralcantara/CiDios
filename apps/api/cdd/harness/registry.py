@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass, field, replace
 
 
@@ -33,6 +34,12 @@ class AgentSpec:
     @property
     def label(self) -> str:
         return f"{self.nick} ({self.name_es})"
+
+    @property
+    def tag(self) -> str:
+        """Código corto y único para nombrarlo: tres letras del nombre y su número."""
+        letters = "".join(c for c in unicodedata.normalize("NFKD", self.nick) if c.isascii() and c.isalpha())
+        return f"{letters[:3].upper()}-{self.number:03d}"
 
 
 G, B, R, E, P, Q = (

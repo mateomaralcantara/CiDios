@@ -4,7 +4,7 @@ import { Avatar } from "@/components/Avatar";
 import { api } from "@/lib/api";
 
 interface Skill { code: string; name: string; kind: string; rules: string[] }
-interface Agent { code: string; number: number; name: string; role: string; family: string; mission: string; working: boolean; uses_ai: boolean; specialist: boolean; rules: string[]; skills: Skill[] }
+interface Agent { code: string; number: number; tag: string; name: string; role: string; family: string; mission: string; working: boolean; uses_ai: boolean; specialist: boolean; rules: string[]; skills: Skill[] }
 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -12,7 +12,8 @@ function Card({ a }: { a: Agent }) {
   return (
     <li className={`card p-5 text-left ${a.working ? "" : "opacity-70"}`} data-testid={`agent-${a.code}`}>
       <div className="flex items-center gap-3"><Avatar code={a.code} size={64} title={a.name} />
-        <div><p className="text-2xl font-bold">{a.name}</p><p className="ui accent text-sm font-semibold">{a.role}</p></div></div>
+        <div><p className="text-2xl font-bold">{a.name}</p><p className="ui accent text-sm font-semibold">{a.role}</p>
+          <p className="ui muted text-xs">ID {String(a.number).padStart(3, "0")} · Código {a.tag}</p></div></div>
       <p className="mt-2">{a.mission}</p>
       <details className="ui mt-3 text-sm">
         <summary className="cursor-pointer">{a.skills.length ? `Skills: ${a.skills.map((s) => s.name).join(", ")}` : "Reglas de trabajo"}</summary>
@@ -30,7 +31,7 @@ export default function Agents() {
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   useEffect(() => { api<{ agents: Agent[] }>("/v1/agents").then((d) => setAgents(d.agents)).catch((e) => setErr((e as Error).message)); }, []);
-  const shown = useMemo(() => (agents ?? []).filter((a) => fold(`${a.name} ${a.role} ${a.mission} ${a.skills.map((s) => s.name).join(" ")}`).includes(fold(q.trim()))), [agents, q]);
+  const shown = useMemo(() => (agents ?? []).filter((a) => fold(`${a.tag} ${a.name} ${a.role} ${a.mission} ${a.skills.map((s) => s.name).join(" ")}`).includes(fold(q.trim()))), [agents, q]);
   const groups: [string, string, Agent[]][] = [
     ["Especialistas", "Leen las obras. Cada uno busca y juzga con el criterio de su disciplina.", shown.filter((a) => a.working && a.specialist)],
     ["Quienes contrastan", "Comprueban las citas, objetan, buscan contradicciones y reúnen las voces.", shown.filter((a) => a.working && a.family.startsWith("Contraste"))],

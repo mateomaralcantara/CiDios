@@ -184,6 +184,19 @@ def test_a_concept_is_not_a_call_to_a_participant():
     assert debate.named_in("Juan habla del Logos y el Logos se hizo carne.", ["logic_analyst"]) == []
 
 
+def test_every_agent_has_an_id_and_a_code_that_can_call_them(client):
+    assert len({a.tag for a in debate.BY_CODE.values()}) == len(debate.BY_CODE)
+    h = tok(client, "user")
+    d = opened(client, h)
+    listed = client.get("/v1/debates/participants", headers=h)
+    assert listed.status_code == 200 and {x["code"] for x in listed.json()} == set(debate.DEBATERS)
+    member = d["members"][1]
+    spec = debate.BY_CODE["historian"]
+    assert member["id"] == spec.number and member["tag"] == spec.tag and spec.tag.endswith(f"-{spec.number:03d}")
+    d = client.post(f"/v1/debates/{d['id']}/messages", json={"text": f"Pregunta para {spec.tag}: ¿qué fuentes hay?"}, headers=h).json()
+    assert [x["code"] for x in d["messages"][-1]["reply_to"]] == ["historian"]
+
+
 def test_the_agents_of_a_debate_exist():
     assert set(debate.DEBATERS) <= set(debate.BY_CODE) and debate.MODERATOR not in debate.DEBATERS
 

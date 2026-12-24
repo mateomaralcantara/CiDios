@@ -39,7 +39,7 @@ pon `CDD_OLLAMA_MODEL=nombre` en `apps/api/.env`. Detalles en [`docs/OLLAMA.md`]
 - ✅ Los 72 agentes trabajan, 39 de ellos especialistas con sus propias skills. En cada investigación participan solo los que hacen falta.
 - ✅ Respuesta primero: un texto normal y, después, la vista que se elija (perspectivas, línea de tiempo, mapa, biografías, bibliografía…).
 - ✅ **ChatDe** (`/debate`): los agentes debaten el tema que se les ponga, con hechos comprobados cuando los hay; la persona interviene.
-  En ChatDe tú moderas: eliges la mesa, preguntas y das la palabra. La primera intervención de cada agente pide 500 palabras o más y cada agente tiene su avatar.
+  En ChatDe tú moderas: eliges la mesa, preguntas y das la palabra. La primera intervención de cada agente pide 500 palabras o más y cada agente tiene su avatar, ID y código. Con la voz del navegador se puede dictar y escuchar las intervenciones.
 - ✅ **Recolector** (`/recoleccion`, solo propietario): lleva a la biblioteca textos de sitios web con licencia abierta. Obedece `robots.txt` y las
   pausas de cada sitio, no salta accesos restringidos y se ensaya antes de lanzarse. Tareas incluidas: Agustín, Minucio Félix y los apologistas del siglo II;
   con un modelo de IA, las preguntas en español buscan también en los textos en inglés.

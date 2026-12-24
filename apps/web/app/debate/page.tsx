@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { api, formatDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { type Debate, type Debater, NAME_KEY } from "@/lib/debate";
+import { type Debate, type Debater, NAME_KEY, agentId } from "@/lib/debate";
 
 interface Row { id: string; topic: string; status: string; created_at: string; messages: number }
 interface Engine { enabled: boolean; model: string | null; reason: string | null }
@@ -66,7 +66,7 @@ export default function ChatDe() {
     if (!window.confirm("¿Borrar este debate? No se puede recuperar.")) return;
     try { await api(`/v1/debates/${id}`, { token, method: "DELETE" }); setRows((r) => r.filter((x) => x.id !== id)); } catch (e) { setErr((e as Error).message); }
   };
-  const shown = people.filter((p) => fold(`${p.name} ${p.role} ${p.field}`).includes(fold(find.trim())))
+  const shown = people.filter((p) => fold(`${p.tag} ${p.name} ${p.role} ${p.field}`).includes(fold(find.trim())))
     .sort((a, b) => Number(table.includes(b.code)) - Number(table.includes(a.code)));
   return (
     <div className="ui">
@@ -99,7 +99,7 @@ export default function ChatDe() {
             return (
               <label key={p.code} title={p.about} className={`card flex cursor-pointer items-center gap-3 p-2.5 text-sm transition ${on ? "ring-2 ring-amber-500" : "opacity-85"}`}>
                 <Avatar code={p.code} size={52} title={p.name} />
-                <span className="min-w-0 flex-1"><strong className="block">{p.name}</strong><span className="muted block leading-snug">{p.role}</span>
+                <span className="min-w-0 flex-1"><strong className="block">{p.name}</strong><span className="muted block leading-snug">{p.role}</span><span className="muted block text-xs">ID {agentId(p.id)} · {p.tag}</span>
                   {suggested.includes(p.code) && <span className="accent text-xs font-semibold">Propuesto para este tema</span>}</span>
                 <input type="checkbox" className="h-5 w-5" checked={on} disabled={!on && table.length >= MAX} onChange={() => toggle(p.code)} data-testid={`seat-${p.code}`} />
               </label>);

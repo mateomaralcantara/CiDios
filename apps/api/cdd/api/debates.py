@@ -58,7 +58,7 @@ def _view(p: Principal, debate_id: str) -> dict[str, Any]:
 
 
 @router.get("/participants")
-def participants(p: Principal = Depends(require_user)) -> list[dict[str, str]]:
+def participants(p: Principal = Depends(require_user)) -> list[dict[str, Any]]:
     return debate.debaters()
 
 

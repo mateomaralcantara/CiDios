@@ -148,11 +148,12 @@ def view(p: Principal, debate_id: str) -> dict[str, Any]:
         turns = sum(m["author"] == c and m["kind"] == "turn" for m in messages)
         cited = [x for x in pending(c, messages, explicit=True)]
         hand = {"kind": "cited", "by": [_who(d, x) for x in cited]} if cited else {"kind": "first", "by": []} if not turns else None
-        members.append({"code": c, "name": BY_CODE[c].nick, "role": BY_CODE[c].name_es, "stance": d["stances"].get(c, ""), "turns": turns, "hand": hand})
+        members.append({"code": c, "id": BY_CODE[c].number, "tag": BY_CODE[c].tag, "name": BY_CODE[c].nick, "role": BY_CODE[c].name_es, "stance": d["stances"].get(c, ""), "turns": turns, "hand": hand})
     for m in messages:
         m["facts"] = [{"statement": c["statement"], "quote": e["exact_fragment"][:300] if e else None, "source": e["document_title"] if e else None}
                       for i in m.pop("claim_ids") if (c := facts.get(str(i))) for e in [next((x for x in c["evidence"] if x["stance"] == "supports"), None)]]
         m["name"] = _who(d, m["author"])
+        m["tag"] = BY_CODE[m["author"]].tag if m["author"] in BY_CODE else ""
         m["role"] = BY_CODE[m["author"]].name_es if m["author"] in BY_CODE else "Modera el debate"
         m["reply_to"] = [{"code": c, "name": _who(d, c)} for c in m["reply_to"]]
         m["words"] = len(m["body"].split())
@@ -192,7 +193,7 @@ def say(p: Principal, debate_id: str, text: str, to: list[str] | None = None) ->
         if not d:
             raise DebateError("Debate no encontrado", 404)
         seats = [c for c in d["seats"] if c in BY_CODE]
-        addressed = list(dict.fromkeys([c for c in to or [] if c in seats] + [c for c in seats if re.search(rf"\b{re.escape(_fold(BY_CODE[c].nick).strip())}\b", _fold(text))]))
+        addressed = list(dict.fromkeys([c for c in to or [] if c in seats] + [c for c in seats if re.search(rf"\b({re.escape(_fold(BY_CODE[c].nick).strip())}|{re.escape(_fold(BY_CODE[c].tag).strip())})\b", _fold(text))]))
         conn.execute("insert into public.debate_messages (debate_id, author, kind, body, reply_to) values (%s,'user','user',%s,%s)", (debate_id, text[:2000], addressed))
 
 
@@ -397,8 +398,8 @@ def _pay(d: dict[str, Any], speaker: str, usage: dict[str, Any]) -> None:
         conn.execute("update public.debates set spent_usd = spent_usd + %s where id=%s", (usd, d["id"]))
 
 
-def debaters() -> list[dict[str, str]]:
+def debaters() -> list[dict[str, Any]]:
     on = _available()
     skills = load()
-    return [{"code": c, "name": BY_CODE[c].nick, "role": BY_CODE[c].name_es, "about": BY_CODE[c].mission,
+    return [{"code": c, "id": BY_CODE[c].number, "tag": BY_CODE[c].tag, "name": BY_CODE[c].nick, "role": BY_CODE[c].name_es, "about": BY_CODE[c].mission,
              "field": skills[BY_CODE[c].skills[0]].name if BY_CODE[c].skills else ""} for c in DEBATERS if c in on]

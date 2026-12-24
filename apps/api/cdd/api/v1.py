@@ -84,7 +84,7 @@ def agents() -> dict[str, Any]:
     with service_tx() as conn:
         on = {r["code"] for r in conn.execute("select code from public.agent_definitions where status='operational' and enabled").fetchall()}
     skills = load_skills()
-    return {"agents": [{"code": a.code, "number": a.number, "name": a.nick, "role": a.name_es, "family": a.family.split("-", 1)[1], "mission": a.mission,
+    return {"agents": [{"code": a.code, "number": a.number, "tag": a.tag, "name": a.nick, "role": a.name_es, "family": a.family.split("-", 1)[1], "mission": a.mission,
                         "working": a.code in on, "uses_ai": a.execution_model != "deterministic", "specialist": a.code in SPECIALIST_CODES,
                         "rules": list(a.rules), "skills": [{"code": s, "name": skills[s].name, "kind": KINDS[skills[s].kind], "rules": list(skills[s].rules)}
                                                            for s in a.skills]} for a in AGENTS]}
