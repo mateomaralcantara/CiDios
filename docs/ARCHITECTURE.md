@@ -36,6 +36,7 @@ POST /v1/investigations
                  analyze                                                     → ANALYZING
                  cross_examine (evidencia contraria, perspectivas)           → CROSS_EXAMINING
                  verify (cita literal contra la fuente)                      → VERIFYING
+                 consejo: criba, logos, temis → nous (solo en Profunda; temis siempre) → VERIFYING
                  package (KnowledgePacket + sha256)                          → PACKAGING
                  render (ExperienceSpec)                                     → RENDERING
                  qa (contratos e integridad)                                 → QA → READY
@@ -44,6 +45,16 @@ POST /v1/investigations
 
 Cada tarea: id, estado, presupuesto, herramientas autorizadas, versión del agente, entrada, salida, coste,
 intentos, criterio de terminación, checkpoint (sha256 de la salida) y eventos en `harness_events`.
+
+## Agentes, skills y Consejo
+
+- `cdd/harness/registry.py`: quién es cada agente (nombre, misión, contrato, herramientas, skills).
+- `cdd/harness/skills/*.md`: criterio de cada disciplina, editable sin tocar código. No contienen hechos.
+- `cdd/harness/council.py`: qué especialistas se convocan según la pregunta (`CDD_COUNCIL_SIZE`, 5 por defecto).
+- `cdd/harness/agents/deliberation.py`: la deliberación. Trabaja solo con afirmaciones ya verificadas; el sistema descarta lo que
+  no señale afirmaciones reales, las cifras ajenas y los acuerdos de un especialista consigo mismo. Un fallo aquí no detiene la investigación.
+
+Lista completa en [AGENTS.md](AGENTS.md). Al publicar una versión con agentes nuevos: `python -m cdd.migrate` y después `python -m cdd.seed`.
 
 ## Separación obligatoria KnowledgePacket → ExperienceSpec → Renderer
 

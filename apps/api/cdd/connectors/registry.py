@@ -24,6 +24,7 @@ AREA_SOURCES: dict[str, list[str]] = {
 DEFAULT_SOURCES = ["openalex", "crossref"]
 
 
-def sources_for(topic: str | None, enabled: list[str]) -> list[str]:
-    wanted = AREA_SOURCES.get(topic or "", DEFAULT_SOURCES)
+def sources_for(topic: str | None, enabled: list[str], extra: list[str] | None = None) -> list[str]:
+    """Catálogos del área más los que piden los especialistas convocados."""
+    wanted = list(dict.fromkeys([*AREA_SOURCES.get(topic or "", [] if extra else DEFAULT_SOURCES), *(extra or [])]))
     return [s for s in wanted if s in enabled]

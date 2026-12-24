@@ -30,6 +30,7 @@ from ..experience.contracts import canonical_sha256
 from ..security.injection import scan
 from . import budget
 from .agents.bibliography import provenance_auditor
+from .agents.deliberation import council_chair, impartiality_auditor, logic_analyst, methodological_skeptic
 from .agents.discovery import bibliographic_discoverer
 from .agents.epistemic import citation_verifier, consensus_analyst
 from .agents.experience import pedagogical_architect, timeline_director
@@ -38,6 +39,7 @@ from .agents.governance import budget_custodian, dag_planner, intent_interpreter
 from .agents.library import universal_librarian
 from .agents.quality import contract_validator
 from .context import AgentContext, NoEvidence, log_event
+from .registry import SPECIALIST_CODES
 from .states import MAIN_CHAIN, TERMINAL, assert_transition
 
 AGENT_FUNCTIONS = {
@@ -47,8 +49,9 @@ AGENT_FUNCTIONS = {
     "pedagogical_architect": pedagogical_architect, "contract_validator": contract_validator,
     "bibliographic_discoverer": bibliographic_discoverer, "provenance_auditor": provenance_auditor,
     "model_router": model_router,
-    **{code: area_specialist for code in ("biblical_historian", "comparative_theologian", "philosopher_of_religion", "cosmologist",
-                                          "fundamental_physicist", "evolutionary_biologist", "archaeologist", "neuro_psychologist")},
+    "methodological_skeptic": methodological_skeptic, "logic_analyst": logic_analyst, "impartiality_auditor": impartiality_auditor,
+    "council_chair": council_chair,
+    **{code: area_specialist for code in SPECIALIST_CODES},
 }
 
 BOOTSTRAP = [
@@ -112,7 +115,7 @@ def _insert_tasks(conn, run_id: str, tasks: list[dict[str, Any]], extra_input: d
 
 
 # Cámbialo cuando cambie la forma de investigar: así no se reutilizan resultados de un plan anterior
-PLAN_VERSION = "3"
+PLAN_VERSION = "4"
 
 
 def create_investigation(p: Principal, prompt: str, preferences: dict[str, Any] | None = None,
@@ -371,8 +374,8 @@ def _budget_gate(run_id: str) -> bool:
         run = _load_run(conn, run_id)
         b = conn.execute("select output from public.harness_tasks where run_id=%s and task_key='budget'",
                          (run_id,)).fetchone()["output"]
-    if Decimal(run["spent_usd"]) + Decimal(str(b["estimate_usd"])) > Decimal(run["budget_usd"]):
-        transition(run_id, "BUDGET_EXHAUSTED", f"Estimación {b['estimate_usd']} supera el presupuesto {run['budget_usd']}")
+    if Decimal(run["spent_usd"]) + Decimal(str(b.get("needed_usd", b["estimate_usd"]))) > Decimal(run["budget_usd"]):
+        transition(run_id, "BUDGET_EXHAUSTED", f"Estimación {b.get('needed_usd', b['estimate_usd'])} supera el presupuesto {run['budget_usd']}")
         return False
     if b["requires_approval"] and run["approved_at"] is None:
         with service_tx() as conn:

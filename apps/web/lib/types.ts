@@ -35,9 +35,15 @@ export interface PacketClaim {
 export interface AnswerPoint { label: string; datum: string; measures: string; exact: boolean; explanation: string; certainty: "high" | "medium" | "low" | "none"; claim_ids: string[] }
 export interface Answer { science: AnswerPoint; others: AnswerPoint[]; model: string | null }
 
+export interface CouncilPoint { text: string; claim_ids: string[]; kind: string; author: string }
+export interface Council {
+  members: { code: string; name: string; role: string; claims: number; found?: number }[]; views: CouncilPoint[]; agreements: CouncilPoint[]; tensions: CouncilPoint[];
+  objections: CouncilPoint[]; conclusion: CouncilPoint | null; balance: { total?: number; notes?: string[] }; model: string | null;
+}
+
 export interface KnowledgePacket {
   packet_version: string; run_id: string; question: string; topic: string | null; generated_at: string;
-  claims: PacketClaim[]; excluded_claims: { claim_id: string; reason: string }[]; uncertainties: string[]; answer?: Answer | null;
+  claims: PacketClaim[]; excluded_claims: { claim_id: string; reason: string }[]; uncertainties: string[]; answer?: Answer | null; council?: Council | null;
   limitations: string[]; coverage: { by_era?: Record<string, number>; gaps?: string[] }; sha256: string;
   bibliography?: BibEntry[];
   bibliography_metrics?: { references?: number; by_tier?: Record<string, number>; claims_with_peer_reviewed_support_pct?: number;

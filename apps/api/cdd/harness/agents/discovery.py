@@ -13,6 +13,7 @@ from ...db import service_tx
 from ...library.embeddings import _norm
 from ...library.external import ingest_candidate
 from ...providers import llm
+from .. import council
 from ..context import AgentContext
 from . import deep
 
@@ -43,7 +44,7 @@ QUERY_SCHEMA = {"type": "OBJECT", "properties": {
     "queries_es": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["queries_en", "queries_es"]}
 
 
-def plan_queries(question: str, topic: str | None, client: Any = None, wide: bool = False) -> tuple[list[str], list[dict]]:
+def plan_queries(question: str, topic: str | None, client: Any = None, wide: bool = False, specialists: list[str] | None = None) -> tuple[list[str], list[dict]]:
     """Consultas bibliográficas. Con modelo: 3-5 en inglés y 1-2 en español. Sin él: respaldo determinista.
 
     Si el modelo falla lanza LLMError: quien llama decide el respaldo y deja constancia del motivo."""
@@ -53,6 +54,7 @@ def plan_queries(question: str, topic: str | None, client: Any = None, wide: boo
             "Eres un bibliotecario académico. Generas consultas breves (3-8 palabras clave) para buscar literatura "
             "académica revisada por pares en OpenAlex, Crossref, Europe PMC y arXiv. Sin operadores booleanos. " + UNDERSTAND,
             f"Pregunta de investigación: {question}\nÁrea: {topic or 'no identificada'}\n"
+            + (f"Vocabulario de la disciplina (orientativo: úsalo solo si viene al caso):\n{council.vocabulary(specialists)}\n" if specialists else "")
             + ("La pregunta pide un recorrido. Devuelve 7-8 consultas en inglés (queries_en) y 2 en español (queries_es), cada una sobre "
                "una etapa, texto, personaje o hito DISTINTO y concreto, de principio a fin." if wide else
                "Devuelve 3-5 consultas en inglés (queries_en) y 1-2 en español (queries_es) que cubran los aspectos "
@@ -68,6 +70,8 @@ def plan_queries(question: str, topic: str | None, client: Any = None, wide: boo
     qs = [" ".join(words)] if words else [question[:120]]
     if topic in AREA_EN:
         qs.append(AREA_EN[topic])
+    elif specialists:
+        qs.append(council.discipline(specialists[0]).vocabulary[0])
     return qs, usage
 
 
@@ -106,11 +110,12 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
     errors: list[str] = []
     queries: list[str] = []
     engine, wide = ctx.task_input.get("engine"), bool(ctx.task_input.get("wide"))
+    specialists = ctx.task_input.get("council") or []
     if llm.configured(engine=engine):
         ctx.tool("llm.generate")
         for client in llm.clients(False, errors.append, engine):
             try:
-                queries, used = plan_queries(question, topic, client, wide)
+                queries, used = plan_queries(question, topic, client, wide, specialists)
                 usage += used
                 break
             except llm.LLMError as e:
@@ -120,9 +125,9 @@ def _published(ctx: AgentContext) -> dict[str, Any]:
         ctx.log(f"Un modelo no pudo planificar las consultas ({'; '.join(errors)})", level="warning")
     if not queries:
         planner_error = "; ".join(errors) or None
-        queries, _ = plan_queries(question, topic)
+        queries, _ = plan_queries(question, topic, specialists=specialists)
     ctx.log(f"Consultas bibliográficas: {queries}", data={"queries": queries})
-    sources = sources_for(topic, s.connectors_enabled)
+    sources = sources_for(topic, s.connectors_enabled, council.sources(specialists))
     reports, cands = [], []
     ctx.tool("connectors.query")
     for src in sources:

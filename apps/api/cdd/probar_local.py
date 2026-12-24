@@ -61,7 +61,7 @@ def prepare_database(server_uri: str, restart: bool, folder: Path) -> Memory:
     import psycopg
 
     from .db import close_pool
-    from .dbreset import reset
+    from .dbreset import reset, update_local
     with psycopg.connect(server_uri) as conn:
         exists = conn.execute("select 1 from pg_database where datname=%s", (DB_NAME,)).fetchone()
     memory = Memory(folder)
@@ -77,6 +77,12 @@ def prepare_database(server_uri: str, restart: bool, folder: Path) -> Memory:
         finally:
             close_pool()
     if exists and not restart:
+        update_local(os.environ["CDD_DATABASE_URL"])
+        from .db import service_tx
+        from .seed import seed_agents
+        with service_tx() as conn:
+            seed_agents(conn)            # agentes nuevos de esta versión
+        close_pool()
         print("Base local: se conserva la de la última vez (usa --reiniciar para empezar de cero).")
         return memory
     print("Preparando la base local…")

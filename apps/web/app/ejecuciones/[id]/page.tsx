@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnswerCard } from "@/components/AnswerCard";
+import { CouncilCard } from "@/components/CouncilCard";
 import { Chronosphere } from "@/components/Chronosphere";
 import { API_URL, api, formatDate, formatUsd, freshToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -10,7 +11,7 @@ import { saveDraft } from "@/lib/draft";
 import { streamEvents } from "@/lib/sse";
 import type { Experience, KnowledgePacket } from "@/lib/types";
 
-interface Task { task_key: string; agent_code: string; phase: string; depends_on: string[]; status: string; attempts: number; cost_usd: string;
+interface Task { task_key: string; agent_code: string; agent_name: string; phase: string; depends_on: string[]; status: string; attempts: number; cost_usd: string;
   allowed_tools: string[]; agent_version: string; completion_criteria: string; error: string | null; started_at: string | null; finished_at: string | null }
 interface RunDetail {
   run: { id: string; state: string; previous_state: string | null; budget_usd: string; spent_usd: string; estimated_usd: string; requires_approval: boolean;
@@ -203,6 +204,7 @@ export default function RunPage() {
       {exp && (
         <section className="mt-10">
           <AnswerCard packet={exp.knowledge_packet} />
+          <CouncilCard packet={exp.knowledge_packet} />
           <h2 className="mt-10 text-3xl">Lo que dicen las fuentes</h2>
           <p className="muted mx-auto mt-1 max-w-2xl text-base">Cada punto es un hecho respaldado por citas literales comprobadas. Toca uno para ver sus fuentes y las posturas que lo discuten.</p>
           <Origin packet={exp.knowledge_packet} memory={d.memory ?? []} />
@@ -234,7 +236,7 @@ export default function RunPage() {
               <thead><tr className="text-left muted"><th className="p-1">Tarea</th><th className="p-1">Agente</th><th className="p-1">Fase</th><th className="p-1">Depende de</th><th className="p-1">Estado</th><th className="p-1">Intentos</th><th className="p-1">Coste</th></tr></thead>
               <tbody>{d.tasks.map((t) => (
                 <tr key={t.task_key} className="border-t" style={{ borderColor: "var(--line)" }} data-testid={`task-${t.task_key}`}>
-                  <td className="p-1 font-mono text-xs">{t.task_key}</td><td className="p-1">{t.agent_code} <span className="muted">v{t.agent_version}</span></td>
+                  <td className="p-1 font-mono text-xs">{t.task_key}</td><td className="p-1">{t.agent_name} <span className="muted">v{t.agent_version}</span></td>
                   <td className="p-1">{t.phase}</td><td className="p-1 text-xs">{t.depends_on.join(", ") || "—"}</td>
                   <td className="p-1"><span className={`mr-1 inline-block h-2 w-2 rounded-full ${STATUS_COLOR[t.status] ?? "bg-stone-400"}`} />{t.status}{t.error ? ` — ${t.error}` : ""}</td>
                   <td className="p-1">{t.attempts}</td><td className="p-1">{formatUsd(t.cost_usd)}</td>

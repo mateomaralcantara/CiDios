@@ -99,7 +99,7 @@ export default function Admin() {
                 <li key={i}><Link className="underline" href={`/ejecuciones/${e.run_id}`}>{e.task_key ?? "run"}</Link>: {e.message}</li>) : <li className="muted">Sin errores</li>}</ul></div>
           </div>)}
         {tab === "agentes" && <Table rows={data} cols={[
-          ["number", "#"], ["name_es", "Agente"], ["family", "Familia"], ["status", "Estado"], ["version", "Versión"], ["execution_model", "Ejecución"],
+          ["number", "#"], ["nick", "Nombre"], ["name_es", "Agente"], ["family", "Familia"], ["status", "Estado"], ["version", "Versión"], ["execution_model", "Ejecución"],
           ["allowed_tools", "Herramientas", (r) => <span className="text-xs">{r.allowed_tools.join(", ")}</span>],
           ["unit_cost_usd", "Coste/tarea", (r) => formatUsd(r.unit_cost_usd)], ["max_cost_per_run_usd", "Tope/inv.", (r) => formatUsd(r.max_cost_per_run_usd)],
           ["enabled", "Habilitado", (r) => r.status === "operational"

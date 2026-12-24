@@ -1,4 +1,4 @@
-"""Agent Capability Registry: las 40 especializaciones agénticas en 6 familias.
+"""Agent Capability Registry: los agentes, con su nombre, su misión y sus skills, en 6 familias.
 
 ``status``:
 - ``operational``: implementado, probado y ejecutable por el HARNESS en esta versión.
@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 @dataclass(frozen=True)
@@ -26,12 +26,95 @@ class AgentSpec:
     max_cost_per_run_usd: float = 1.0
     fallback: str = ""
     extra: dict = field(default_factory=dict)
+    nick: str = ""                       # nombre propio del agente
+    mission: str = ""                    # para qué está, en una frase
+    skills: tuple[str, ...] = ()         # archivos de cdd/harness/skills; la primera es su disciplina
+
+    @property
+    def label(self) -> str:
+        return f"{self.nick} ({self.name_es})"
 
 
 G, B, R, E, P, Q = (
     "I-Gobernanza", "II-Bibliotecas y fuentes", "III-Investigación científica y humanística",
     "IV-Contraste epistemológico", "V-Producción de experiencias", "VI-Calidad",
 )
+
+_SPECIALIST_RULES = ("Solo afirmaciones respaldadas por los fragmentos entregados", "Cada cita debe copiarse literalmente",
+                     "No presentar interpretaciones como hechos", "Marcar controversias e incertidumbre")
+
+# (número, código, nombre propio, oficio, misión, skills). Los nombres evocan la disciplina; ninguno es el de un autor que pueda citarse como fuente.
+SPECIALISTS: list[tuple[int, str, str, str, str, tuple[str, ...]]] = [
+    (13, "hebrew_specialist", "Berit", "Especialista en hebreo bíblico", "Lee qué dice el texto hebreo y arameo y qué se discute de él.",
+     ("hebreo-biblico", "critica-fuentes", "datacion")),
+    (14, "hellenist_textual_critic", "Koiné", "Helenista y crítico textual", "Compara manuscritos y variantes griegas y su datación.",
+     ("griego-critica-textual", "critica-fuentes", "datacion")),
+    (15, "biblical_historian", "Emaús", "Historiador bíblico", "Separa el suceso, el relato y la fecha en que se escribió.",
+     ("historia-biblica", "critica-fuentes", "datacion")),
+    (16, "comparative_theologian", "Betania", "Teólogo comparativo", "Expone qué enseña cada tradición, con sus propias palabras.",
+     ("teologia-comparada", "respeto-tradiciones", "critica-fuentes")),
+    (17, "philosopher_of_religion", "Sofía", "Filósofo de la religión", "Desmonta los argumentos en premisas y busca su mejor réplica.",
+     ("filosofia-religion", "analisis-argumentos", "respeto-tradiciones")),
+    (18, "cosmologist", "Urania", "Cosmólogo y astrofísico", "Reúne lo medido sobre el universo, con su margen y su método.",
+     ("cosmologia", "evidencia-empirica", "datacion")),
+    (19, "fundamental_physicist", "Quanta", "Especialista en física fundamental", "Distingue teoría, experimento e interpretación en física.",
+     ("fisica-fundamental", "evidencia-empirica")),
+    (20, "evolutionary_biologist", "Silva", "Biólogo evolutivo", "Sigue el rastro de la vida y del ser humano en fósiles y linajes.",
+     ("biologia-evolutiva", "evidencia-empirica", "datacion")),
+    (21, "archaeologist", "Petra", "Arqueólogo e historiógrafo", "Interroga los objetos: dónde se hallaron, cómo se dataron, qué prueban.",
+     ("arqueologia", "datacion", "critica-fuentes")),
+    (22, "neuro_psychologist", "Axón", "Especialista en neurociencia y psicología de la religión", "Estudia el cerebro y la conciencia sin confundir correlato y causa.",
+     ("neurociencia", "evidencia-empirica")),
+    (41, "psychologist", "Psique", "Especialista en psicología", "Explica la conducta y la emoción con estudios contrastados.",
+     ("psicologia", "evidencia-empirica", "prudencia-clinica")),
+    (42, "psychiatrist", "Ánima", "Especialista en psiquiatría", "Reúne lo publicado sobre los trastornos mentales y su frontera con la vivencia religiosa.",
+     ("psiquiatria", "evidencia-empirica", "prudencia-clinica")),
+    (43, "physician", "Asclepio", "Especialista en medicina", "Ordena la evidencia sobre salud, enfermedad y curación por su fuerza.",
+     ("medicina", "evidencia-empirica", "prudencia-clinica")),
+    (44, "historian", "Clío", "Especialista en historia", "Contrasta fuentes primarias e interpretaciones de los historiadores.",
+     ("historia", "critica-fuentes", "datacion")),
+    (45, "church_historian", "Patmos", "Especialista en historia de la Iglesia", "Documenta concilios, credos, cánones y corrientes cristianas.",
+     ("historia-iglesia", "critica-fuentes", "datacion")),
+    (46, "judaism_scholar", "Sinaí", "Especialista en judaísmo", "Lee la tradición judía en sus propios términos y por épocas.",
+     ("judaismo", "respeto-tradiciones", "critica-fuentes")),
+    (47, "islam_scholar", "Rihla", "Especialista en estudios islámicos", "Distingue Corán, hadiz, exégesis y derecho, y sus escuelas.",
+     ("islam", "respeto-tradiciones", "critica-fuentes")),
+    (48, "asian_religions_scholar", "Bodhi", "Especialista en religiones y filosofías de Asia", "Explica budismo, hinduismo, taoísmo y confucianismo sin reducirlos a otras categorías.",
+     ("religiones-asia", "respeto-tradiciones", "critica-fuentes")),
+    (49, "anthropologist", "Totem", "Especialista en antropología y sociología", "Observa qué hacen las religiones en la vida de los pueblos.",
+     ("antropologia-sociologia", "evidencia-empirica", "respeto-tradiciones")),
+    (50, "geneticist", "Hélix", "Especialista en genética", "Lee en el ADN linajes, migraciones y herencia, con sus límites.",
+     ("genetica", "evidencia-empirica", "datacion")),
+    (51, "geologist", "Gea", "Especialista en geología y paleontología", "Data la Tierra, sus capas, extinciones y catástrofes.",
+     ("geologia-paleontologia", "evidencia-empirica", "datacion")),
+    (52, "chemist", "Carbono", "Especialista en química", "Examina el origen molecular de la vida y el análisis de materiales.",
+     ("quimica", "evidencia-empirica")),
+    (53, "mathematician", "Axioma", "Especialista en matemáticas y lógica formal", "Precisa qué demuestra un teorema y qué no.",
+     ("matematicas-logica", "analisis-argumentos")),
+    (54, "statistician", "Ábside", "Especialista en estadística", "Comprueba si las cifras y los estudios sostienen lo que se dice.",
+     ("estadistica", "evidencia-empirica")),
+    (55, "artificial_intelligence_expert", "Talos", "Especialista en inteligencia artificial", "Separa lo que las máquinas hacen de lo que se les atribuye.",
+     ("inteligencia-artificial", "evidencia-empirica", "analisis-argumentos")),
+    (56, "ethicist", "Areté", "Especialista en ética", "Presenta cada postura moral en su versión más fuerte.",
+     ("etica", "analisis-argumentos", "respeto-tradiciones")),
+    (57, "jurist", "Nomos", "Especialista en derecho y pensamiento político", "Sitúa leyes e instituciones en su lugar y su tiempo.",
+     ("derecho-politica", "critica-fuentes")),
+    (58, "philosopher_of_science", "Alétheia", "Especialista en filosofía de la ciencia", "Pregunta qué cuenta como prueba y qué podemos saber.",
+     ("filosofia-ciencia", "analisis-argumentos")),
+    (59, "historian_of_science", "Astrolabio", "Especialista en historia de la ciencia", "Reconstruye la relación entre ciencia y fe sin mitos.",
+     ("historia-ciencia", "critica-fuentes", "datacion")),
+    (60, "linguist", "Glosa", "Especialista en lingüística", "Sigue la historia de las lenguas, las palabras y la escritura.",
+     ("linguistica", "critica-fuentes", "datacion")),
+    (61, "arts_scholar", "Mímesis", "Especialista en literatura, arte y símbolos", "Interpreta relatos, imágenes y símbolos en su contexto.",
+     ("arte-literatura", "critica-fuentes", "datacion")),
+]
+
+
+def _specialist(number: int, code: str, nick: str, name: str, mission: str, skills: tuple[str, ...]) -> AgentSpec:
+    return AgentSpec(number, code, R, name, "operational", "llm", ("llm.generate", "evidence.read", "evidence.write"),
+                     "ExtractionRequest{question, chunks[]}", "ProposedClaims{claims[], dropped[]}", _SPECIALIST_RULES, "2.0.0",
+                     unit_cost_usd=0.03, fallback="Sin LLM configurado no se planifica", nick=nick, mission=mission, skills=skills)
+
 
 AGENTS: list[AgentSpec] = [
     # Familia I — Gobernanza
@@ -76,35 +159,16 @@ AGENTS: list[AgentSpec] = [
                "Excluir evidencia de obras retractadas", "Resolver DOI y deduplicar", "Clasificar por nivel de procedencia"),
               "1.0.0"),
     # Familia III — Investigación
-    AgentSpec(13, "hebrew_specialist", R, "Especialista en hebreo bíblico"),
-    AgentSpec(14, "hellenist_textual_critic", R, "Helenista y crítico textual"),
-    AgentSpec(15, "biblical_historian", R, "Historiador bíblico", "operational", "llm", ("llm.generate", "evidence.read", "evidence.write"),
-              "ExtractionRequest{question, chunks[]}", "ProposedClaims{claims[], dropped[]}",
-              ("Solo afirmaciones respaldadas por los fragmentos entregados", "Cada cita debe copiarse literalmente", "No presentar interpretaciones como hechos", "Marcar controversias e incertidumbre"), "1.0.0", unit_cost_usd=0.03, fallback="Sin LLM configurado no se planifica"),
-    AgentSpec(16, "comparative_theologian", R, "Teólogo comparativo", "operational", "llm", ("llm.generate", "evidence.read", "evidence.write"),
-              "ExtractionRequest{question, chunks[]}", "ProposedClaims{claims[], dropped[]}",
-              ("Solo afirmaciones respaldadas por los fragmentos entregados", "Cada cita debe copiarse literalmente", "No presentar interpretaciones como hechos", "Marcar controversias e incertidumbre"), "1.0.0", unit_cost_usd=0.03, fallback="Sin LLM configurado no se planifica"),
-    AgentSpec(17, "philosopher_of_religion", R, "Filósofo de la religión", "operational", "llm", ("llm.generate", "evidence.read", "evidence.write"),
-              "ExtractionRequest{question, chunks[]}", "ProposedClaims{claims[], dropped[]}",
-              ("Solo afirmaciones respaldadas por los fragmentos entregados", "Cada cita debe copiarse literalmente", "No presentar interpretaciones como hechos", "Marcar controversias e incertidumbre"), "1.0.0", unit_cost_usd=0.03, fallback="Sin LLM configurado no se planifica"),
-    AgentSpec(18, "cosmologist", R, "Cosmólogo y astrofísico", "operational", "llm", ("llm.generate", "evidence.read", "evidence.write"),
-              "ExtractionRequest{question, chunks[]}", "ProposedClaims{claims[], dropped[]}",
-              ("Solo afirmaciones respaldadas por los fragmentos entregados", "Cada cita debe copiarse literalmente", "No presentar interpretaciones como hechos", "Marcar controversias e incertidumbre"), "1.0.0", unit_cost_usd=0.03, fallback="Sin LLM configurado no se planifica"),
-    AgentSpec(19, "fundamental_physicist", R, "Especialista en física fundamental", "operational", "llm", ("llm.generate", "evidence.read", "evidence.write"),
-              "ExtractionRequest{question, chunks[]}", "ProposedClaims{claims[], dropped[]}",
-              ("Solo afirmaciones respaldadas por los fragmentos entregados", "Cada cita debe copiarse literalmente", "No presentar interpretaciones como hechos", "Marcar controversias e incertidumbre"), "1.0.0", unit_cost_usd=0.03, fallback="Sin LLM configurado no se planifica"),
-    AgentSpec(20, "evolutionary_biologist", R, "Biólogo evolutivo", "operational", "llm", ("llm.generate", "evidence.read", "evidence.write"),
-              "ExtractionRequest{question, chunks[]}", "ProposedClaims{claims[], dropped[]}",
-              ("Solo afirmaciones respaldadas por los fragmentos entregados", "Cada cita debe copiarse literalmente", "No presentar interpretaciones como hechos", "Marcar controversias e incertidumbre"), "1.0.0", unit_cost_usd=0.03, fallback="Sin LLM configurado no se planifica"),
-    AgentSpec(21, "archaeologist", R, "Arqueólogo e historiógrafo", "operational", "llm", ("llm.generate", "evidence.read", "evidence.write"),
-              "ExtractionRequest{question, chunks[]}", "ProposedClaims{claims[], dropped[]}",
-              ("Solo afirmaciones respaldadas por los fragmentos entregados", "Cada cita debe copiarse literalmente", "No presentar interpretaciones como hechos", "Marcar controversias e incertidumbre"), "1.0.0", unit_cost_usd=0.03, fallback="Sin LLM configurado no se planifica"),
-    AgentSpec(22, "neuro_psychologist", R, "Especialista en neurociencia y psicología de la religión", "operational", "llm", ("llm.generate", "evidence.read", "evidence.write"),
-              "ExtractionRequest{question, chunks[]}", "ProposedClaims{claims[], dropped[]}",
-              ("Solo afirmaciones respaldadas por los fragmentos entregados", "Cada cita debe copiarse literalmente", "No presentar interpretaciones como hechos", "Marcar controversias e incertidumbre"), "1.0.0", unit_cost_usd=0.03, fallback="Sin LLM configurado no se planifica"),
+    *[_specialist(*row) for row in SPECIALISTS],
     # Familia IV — Contraste epistemológico
-    AgentSpec(23, "logic_analyst", E, "Analista de lógica"),
-    AgentSpec(24, "methodological_skeptic", E, "Escéptico metodológico"),
+    AgentSpec(23, "logic_analyst", E, "Analista de lógica", "operational", "llm", ("llm.generate", "evidence.read"),
+              "VerifiedClaims{claims[]}", "Tensions{claims[≥2], explanation}[]",
+              ("Señalar solo tensiones entre afirmaciones que existen en el paquete",), "1.0.0", unit_cost_usd=0.02,
+              fallback="Sin LLM se omite la crítica", skills=("contradicciones", "analisis-argumentos")),
+    AgentSpec(24, "methodological_skeptic", E, "Escéptico metodológico", "operational", "llm", ("llm.generate", "evidence.read"),
+              "VerifiedClaims{claims[]}", "Objections{claims[], kind, explanation}[]",
+              ("Toda objeción apunta a afirmaciones concretas", "La misma exigencia para ciencia y fe"), "1.0.0", unit_cost_usd=0.02,
+              fallback="Sin LLM se omite la crítica", skills=("objeciones", "evidencia-empirica")),
     AgentSpec(25, "hypothesis_advocate", E, "Defensor de hipótesis"),
     AgentSpec(26, "consensus_analyst", E, "Analista de consensos y desacuerdos", "operational", "deterministic",
               ("evidence.read",), "ClaimSet", "CrossExamination{claims[{stance_balance, perspectives, uncertainties}]}",
@@ -114,7 +178,14 @@ AGENTS: list[AgentSpec] = [
               "CrossExamination", "VerificationReport{verified[], rejected[], warnings[]}",
               ("Rechazar toda cita cuyo fragmento no aparezca literalmente en la fuente",
                "Una afirmación sin evidencia de apoyo verificada no entra en el KnowledgePacket"), "1.0.0"),
-    AgentSpec(28, "impartiality_auditor", E, "Auditor de imparcialidad"),
+    AgentSpec(28, "impartiality_auditor", E, "Auditor de imparcialidad", "operational", "deterministic", ("evidence.read",),
+              "VerifiedClaims{claims[]}", "Balance{groups, notes[]}",
+              ("Medir y declarar los desequilibrios, no ocultarlos",), "1.0.0"),
+    AgentSpec(62, "council_chair", E, "Presidencia del Consejo", "operational", "llm", ("llm.generate", "evidence.read"),
+              "VerifiedClaims{claims[]}", "Council{views[], agreements[], conclusion}",
+              ("Cada voz habla solo con las afirmaciones de su especialista", "Un acuerdo exige al menos dos especialistas",
+               "Ninguna cifra que no esté en las afirmaciones citadas"), "1.0.0", unit_cost_usd=0.03,
+              fallback="Sin LLM se muestran los hechos sin síntesis", skills=("sintesis", "analisis-argumentos")),
     # Familia V — Producción de experiencias
     AgentSpec(29, "pedagogical_architect", P, "Arquitecto pedagógico", "operational", "deterministic", ("experience.compile",),
               "KnowledgePacket + ExperienceRequest", "ExperienceSpec{article|comparison_matrix sections}",
@@ -140,8 +211,46 @@ AGENTS: list[AgentSpec] = [
     AgentSpec(40, "final_editorial_auditor", Q, "Auditor editorial final"),
 ]
 
+# Nombre propio y misión del resto de agentes
+_IDENTITY: dict[str, tuple[str, str]] = {
+    "intent_interpreter": ("Hermes", "Entiende qué se pregunta y qué forma de respuesta se espera."),
+    "dag_planner": ("Ariadna", "Traza el camino de la investigación y convoca a los especialistas."),
+    "execution_supervisor": ("Argos", "Vigilará que ninguna tarea se atasque."),
+    "model_router": ("Jano", "Elige qué modelo de IA trabaja: el de tu PC o el de la nube."),
+    "budget_custodian": ("Ábaco", "Cuida que ninguna investigación pase de su presupuesto."),
+    "failure_recovery": ("Fénix", "Decidirá cómo rehacer lo que falle."),
+    "universal_librarian": ("Alejandría", "Busca en la biblioteca propia y en la memoria de investigaciones."),
+    "bibliographic_discoverer": ("Faro", "Encuentra obras académicas y expertos en los catálogos mundiales."),
+    "repository_connector": ("Puente", "Abrirá la conexión con nuevas bibliotecas."),
+    "license_analyst": ("Lex", "Comprobará qué permite cada licencia."),
+    "identifier_normalizer": ("Cifra", "Unificará DOI, ISBN y otros identificadores."),
+    "provenance_auditor": ("Sello", "Comprueba de dónde sale cada obra y excluye las retractadas."),
+    "logic_analyst": ("Logos", "Localiza afirmaciones que chocan y conclusiones que no se siguen."),
+    "methodological_skeptic": ("Criba", "Pone a prueba lo encontrado y busca explicaciones rivales."),
+    "hypothesis_advocate": ("Paladín", "Defenderá la hipótesis menos atendida."),
+    "consensus_analyst": ("Concordia", "Agrupa hechos repetidos y mide la evidencia a favor y en contra."),
+    "citation_verifier": ("Berea", "Comprueba cada cita, letra por letra, contra su fuente."),
+    "impartiality_auditor": ("Temis", "Mide si alguna disciplina, obra o postura pesa demasiado."),
+    "council_chair": ("Nous", "Reúne las voces del Consejo: acuerdos, choques y lo que no se sabe."),
+    "pedagogical_architect": ("Maieuta", "Convierte lo verificado en un artículo claro."),
+    "historical_scriptwriter": ("Calíope", "Escribirá relatos históricos con fuentes."),
+    "timeline_director": ("Cronos", "Ordena los hechos en líneas de tiempo."),
+    "educational_game_designer": ("Dédalo", "Diseñará juegos para aprender."),
+    "historical_cartographer": ("Atlas", "Dibujará mapas históricos."),
+    "graph_designer": ("Nexo", "Dibujará las relaciones entre ideas."),
+    "illustration_director": ("Iris", "Dirigirá ilustraciones con procedencia."),
+    "audio_video_producer": ("Orfeo", "Producirá audio y video, siempre con aprobación."),
+    "contract_validator": ("Norma", "Revisa que el resultado cumpla las reglas antes de mostrarlo."),
+    "visual_auditor": ("Lince", "Revisará el aspecto y la interacción."),
+    "accessibility_localization": ("Babel", "Cuidará la accesibilidad y los idiomas."),
+    "final_editorial_auditor": ("Omega", "Dará la última revisión editorial."),
+}
+AGENTS = sorted((a if a.nick else replace(a, nick=_IDENTITY[a.code][0], mission=_IDENTITY[a.code][1]) for a in AGENTS), key=lambda a: ((G, B, R, E, P, Q).index(a.family), a.number))
 BY_CODE = {a.code: a for a in AGENTS}
-assert len(AGENTS) == 40 and len(BY_CODE) == 40
+SPECIALIST_CODES = tuple(row[1] for row in SPECIALISTS)
+# Sus temas tocan la salud: el resultado recuerda que es información académica
+CLINICAL = {"psychologist", "psychiatrist", "physician", "neuro_psychologist"}
+assert len(BY_CODE) == len(AGENTS) == len({a.nick for a in AGENTS}) == len({a.number for a in AGENTS})
 OPERATIONAL = [a for a in AGENTS if a.status == "operational"]
 
 # Especialista (familia III) que analiza cada área con el LLM

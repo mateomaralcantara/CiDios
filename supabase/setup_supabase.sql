@@ -919,6 +919,13 @@ alter table public.claims
   alter column date_start type bigint,
   alter column date_end type bigint;
 
+-- ######## 20261224000011_agent_council ########
+-- El registro de agentes crece: nuevas disciplinas y el Consejo que contrasta sus hallazgos.
+-- Se puede aplicar más de una vez sin efecto.
+alter table public.agent_definitions drop constraint if exists agent_definitions_number_check;
+alter table public.agent_definitions add constraint agent_definitions_number_check check (number between 1 and 200);
+comment on table public.agent_definitions is 'Registro de agentes: contrato, herramientas autorizadas, versión y estado. El nombre, la misión y las skills viven en el código.';
+
 -- ######## registro de migraciones (compatible con Supabase CLI) ########
 create schema if not exists supabase_migrations;
 create table if not exists supabase_migrations.schema_migrations (version text not null primary key, statements text[], name text);
@@ -932,7 +939,8 @@ insert into supabase_migrations.schema_migrations (version, name) values
   ('20261110000007', 'sources_llm_bibliography'),
   ('20261111000008', 'editorial_review'),
   ('20261111000009', 'search_by_embedding_model'),
-  ('20261222000010', 'deep_time')
+  ('20261222000010', 'deep_time'),
+  ('20261224000011', 'agent_council')
 on conflict (version) do nothing;
 
 commit;

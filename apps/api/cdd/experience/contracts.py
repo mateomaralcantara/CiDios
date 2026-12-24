@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PACKET_VERSION = "1.2.0"
+PACKET_VERSION = "1.3.0"
 SPEC_VERSION = "1.0.0"
 
 
@@ -140,6 +140,33 @@ class Answer(_M):
     model: str | None = None             # None = elegida sin modelo de lenguaje
 
 
+class CouncilMember(_M):
+    code: str
+    name: str                            # nombre propio del agente
+    role: str
+    claims: int = 0                      # afirmaciones del paquete que propuso
+    found: int = 0                       # las que halló antes de unificar repetidas y verificar
+
+
+class CouncilPoint(_M):
+    text: str
+    claim_ids: list[str] = []
+    kind: str = ""                       # en las objeciones y tensiones, de qué clase es
+    author: str = ""                     # código del agente que lo dice
+
+
+class Council(_M):
+    """Deliberación de los especialistas. Es un análisis hecho por IA sobre afirmaciones verificadas, no una fuente."""
+    members: list[CouncilMember] = []
+    views: list[CouncilPoint] = []       # qué aporta cada especialista, apoyado solo en sus afirmaciones
+    agreements: list[CouncilPoint] = []
+    tensions: list[CouncilPoint] = []
+    objections: list[CouncilPoint] = []
+    conclusion: CouncilPoint | None = None
+    balance: dict = {}                   # medido por el sistema, sin IA
+    model: str | None = None
+
+
 class KnowledgePacket(_M):
     packet_version: str = PACKET_VERSION
     run_id: str
@@ -147,6 +174,7 @@ class KnowledgePacket(_M):
     topic: str | None
     generated_at: str
     answer: Answer | None = None
+    council: Council | None = None
     claims: list[PacketClaim]
     excluded_claims: list[dict] = []
     uncertainties: list[str] = []
@@ -166,6 +194,8 @@ def packet_hash(packet: KnowledgePacket) -> str:
     data = packet.model_dump(exclude={"sha256"})
     if data["answer"] is None:           # los paquetes anteriores a la versión 1.2 conservan su hash
         del data["answer"]
+    if data["council"] is None:          # ídem con los anteriores a la 1.3
+        del data["council"]
     return canonical_sha256(data)
 
 

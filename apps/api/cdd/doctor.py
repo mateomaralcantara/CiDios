@@ -13,6 +13,7 @@ import psycopg
 
 from .config import get_settings, mask_secret
 from .db import DatabaseUnavailable, _redact, check_connection
+from .harness.registry import AGENTS
 from .migrate import migration_files
 
 TABLES = ['profiles', 'user_roles', 'licenses', 'bibliographic_references', 'documents', 'document_chunks', 'topics',
@@ -147,7 +148,7 @@ def run() -> int:
         print("\nDatos")
         n_agents = q("select count(*) from public.agent_definitions")[0]
         n_oper = q("select count(*) from public.agent_definitions where status='operational' and enabled")[0]
-        r.check(n_agents == 40, f"40 agentes registrados ({n_oper} operativos habilitados)", f"{n_agents}/40 agentes → python -m cdd.seed")
+        r.check(n_agents == len(AGENTS), f"{n_agents} agentes registrados ({n_oper} operativos habilitados)", f"{n_agents}/{len(AGENTS)} agentes → python -m cdd.seed")
         r.check(q("select count(*) from public.topics")[0] == 20, "20 áreas de la enciclopedia", "Faltan áreas → python -m cdd.seed")
         r.check(q("select count(*) from public.budget_policies")[0] > 0, "Políticas de presupuesto", "Sin políticas → python -m cdd.seed")
         owners = q("select count(*) from public.user_roles where role='owner'")[0]

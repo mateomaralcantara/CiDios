@@ -11,7 +11,8 @@ from ...db import service_tx
 from ...providers import llm
 from .. import budget
 from ..context import AgentContext
-from ..registry import AREA_SPECIALIST, DEFAULT_SPECIALIST
+from ..council import convene, scores
+from ..registry import BY_CODE, SPECIALIST_CODES
 
 SUPPORTED_MODALITIES = {"article", "comparison_matrix", "timeline", "gamified_timeline"}
 
@@ -119,7 +120,7 @@ def interpret(prompt: str, preferences: dict[str, Any] | None = None) -> dict[st
     english = len(re.findall(r"\b(the|and|of|show|history|timeline)\b", prompt.lower()))
     spanish = len(re.findall(r"\b(el|la|de|los|las|y|muéstrame|historia)\b", prompt.lower()))
     ambiguities = []
-    if topic is None:
+    if topic is None and not any(scores(f, None).values()):
         ambiguities.append("No se identificó un área de la enciclopedia con contenido; la investigación usará la biblioteca completa.")
     return {
         "topic": topic, "modality": modality, "requested_modality": requested, "wants": wants,
@@ -162,11 +163,14 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
                       "completion_criteria": "Al menos un fragmento recuperado o ausencia documentada"})
     # Dimensiones 1 (textos publicados) y 2 (expertos) cuando hay repositorios externos habilitados
     s = get_settings()
+    council = convene(_fold(prompt), intent["topic"], operational & set(SPECIALIST_CODES), s.council_size)
+    seats = [council[i % len(council)] for i in range(s.deep_batches)] if council else []       # a quién toca cada lectura
     engine, wide = intent.get("engine"), bool(intent.get("wide"))
     deep = intent.get("search_mode") == "deep" and bool(s.connectors_enabled)
     if s.connectors_enabled:
         tasks.append({"key": "acquire_published", "agent": "bibliographic_discoverer", "phase": "ACQUIRING", "depends_on": [],
-                      "input": {"mode": "deep" if deep else "published", "engine": engine, "question": prompt, "topic": intent["topic"], "wide": wide},
+                      "input": {"mode": "deep" if deep else "published", "engine": engine, "question": prompt, "topic": intent["topic"], "wide": wide,
+                                "council": council if deep else council[:1], "seats": seats if deep else []},
                       "completion_criteria": "Obras publicadas del área incorporadas con procedencia, o ausencia documentada"})
         acq_keys.append("acquire_published")
         if "openalex" in s.connectors_enabled:
@@ -175,21 +179,32 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
                           "completion_criteria": "Obras revisadas por pares de autores expertos (índice h ≥ umbral), o ausencia documentada"})
             acq_keys.append("acquire_experts")
     analysis_deps = list(acq_keys)
-    specialist = AREA_SPECIALIST.get(intent["topic"] or "", DEFAULT_SPECIALIST)
-    has_llm = llm.configured(deep, engine) and specialist in operational
+    has_llm = llm.configured(deep, engine) and bool(council)
+    specialist = council[0] if council else None         # quien dirige: el único que lee en la rápida
     if has_llm and deep:
         # Una tarea por lote: se leen en paralelo y un reinicio no obliga a repetir (ni a pagar) los ya leídos
         for i in range(1, s.deep_batches + 1):
             key = f"extract_{i:02d}"
-            tasks.append({"key": key, "agent": specialist, "phase": "ANALYZING", "depends_on": list(acq_keys),
-                          "input": {"question": prompt, "topic": intent["topic"], "batch": i, "batches": s.deep_batches, "optional": True},
-                          "completion_criteria": f"Lectura {i}: hechos con citas literales y fechas comprobadas en el texto"})
+            tasks.append({"key": key, "agent": seats[i - 1], "phase": "ANALYZING", "depends_on": list(acq_keys),
+                          "input": {"question": prompt, "topic": intent["topic"], "batch": i, "batches": s.deep_batches, "seats": seats, "optional": True},
+                          "completion_criteria": f"Lectura {i}, a cargo de {BY_CODE[seats[i - 1]].label}: hechos con citas literales y fechas comprobadas en el texto"})
             analysis_deps.append(key)
     elif has_llm:
         tasks.append({"key": "extract", "agent": specialist, "phase": "ANALYZING", "depends_on": list(acq_keys),
                       "input": {"question": prompt, "topic": intent["topic"], "engine": engine, "wide": wide},
                       "completion_criteria": "Afirmaciones propuestas con citas literales verificadas"})
         analysis_deps.append("extract")
+    # El Consejo delibera después de verificar: dos críticas independientes y una presidencia que las reúne
+    critics = [c for c in ("methodological_skeptic", "logic_analyst") if c in operational] if has_llm and deep else []
+    chair = ["council_chair"] if has_llm and deep and "council_chair" in operational else []
+    auditor = ["impartiality_auditor"] if "impartiality_auditor" in operational else []
+    keys_of = {"methodological_skeptic": "council_skeptic", "logic_analyst": "council_logic", "council_chair": "council_chair",
+               "impartiality_auditor": "council_balance"}
+    checked = ["verify", "bibliography"]
+    deliberation = [{"key": keys_of[c], "agent": c, "phase": "VERIFYING", "depends_on": checked + (
+                         [keys_of[x] for x in critics] if c == "council_chair" else []),
+                     "input": {"question": prompt, "council": council if deep else council[:1], "optional": True},
+                     "completion_criteria": BY_CODE[c].mission} for c in critics + chair + auditor]
     extra_package_deps = [k for k in analysis_deps if k in ("acquire_published", "acquire_experts") or k.startswith("extract")]
     tasks += [
         {"key": "analyze", "agent": "consensus_analyst", "phase": "ANALYZING", "depends_on": analysis_deps,
@@ -207,8 +222,10 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
             "input": {"mode": "answer", "question": prompt, "deep": deep, "engine": engine, "optional": True},
             "completion_criteria": "Dato exacto según la ciencia, con cada cifra comprobada en las afirmaciones, o su ausencia declarada"}]
           if has_llm else []),
+        *deliberation,
         {"key": "package", "agent": "citation_verifier", "phase": "PACKAGING",
-         "depends_on": ["verify", "cross_examine", "analyze", "bibliography"] + extra_package_deps + (["answer"] if has_llm else []),
+         "depends_on": ["verify", "cross_examine", "analyze", "bibliography"] + extra_package_deps + (["answer"] if has_llm else [])
+                       + [t["key"] for t in deliberation],
          "input": {"mode": "package"}, "completion_criteria": "KnowledgePacket con hash de integridad"},
     ]
     renderer = "timeline_director" if intent["modality"] in ("timeline", "gamified_timeline") else "pedagogical_architect"
@@ -222,7 +239,7 @@ def build_plan(intent: dict[str, Any], prompt: str, operational: set[str]) -> di
     missing = sorted({t["agent"] for t in tasks} - operational)
     if missing:
         raise RuntimeError(f"El plan requiere agentes no operativos o deshabilitados: {missing}")
-    return {"tasks": tasks, "renderer": renderer, "parallel_groups": [acq_keys]}
+    return {"tasks": tasks, "renderer": renderer, "parallel_groups": [acq_keys], "council": council if deep and has_llm else council[:1] if has_llm else []}
 
 
 def dag_planner(ctx: AgentContext) -> dict[str, Any]:
@@ -233,6 +250,8 @@ def dag_planner(ctx: AgentContext) -> dict[str, Any]:
             "select code from public.agent_definitions where status='operational' and enabled").fetchall()}
     plan = build_plan(intent, ctx.task_input["prompt"], operational)
     ctx.log(f"Plan con {len(plan['tasks'])} tareas; adquisición paralela en {len(plan['parallel_groups'][0])} ramas")
+    if plan["council"]:
+        ctx.log(("El Consejo se reúne: " if len(plan["council"]) > 1 else "Investiga ") + ", ".join(BY_CODE[c].label for c in plan["council"]))
     return {"plan": plan}
 
 
@@ -249,9 +268,11 @@ def budget_custodian(ctx: AgentContext) -> dict[str, Any]:
         budget.record(conn, run_id=ctx.run_id, user_id=ctx.owner_id, agent_code=None, kind="estimate", amount=estimate,
                       note="Estimación del plan completo")
         conn.execute("update public.harness_runs set estimated_usd=%s where id=%s", (estimate, ctx.run_id))
-    within = Decimal(run["spent_usd"]) + estimate <= Decimal(run["budget_usd"])
+    # La deliberación se omite si no queda dinero: no puede impedir una investigación que sí cabe en el presupuesto
+    needed = estimate - sum((costs.get(t["agent"], Decimal(0)) for t in plan["tasks"] if t["key"].startswith("council_")), Decimal(0))
+    within = Decimal(run["spent_usd"]) + needed <= Decimal(run["budget_usd"])
     requires_approval = estimate > threshold and run["approved_at"] is None
-    return {"estimate_usd": str(estimate), "budget_usd": str(run["budget_usd"]), "within_budget": within,
+    return {"estimate_usd": str(estimate), "needed_usd": str(needed), "budget_usd": str(run["budget_usd"]), "within_budget": within,
             "requires_approval": requires_approval, "auto_approve_below_usd": str(threshold)}
 
 

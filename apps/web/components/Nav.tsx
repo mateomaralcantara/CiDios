@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/", label: "Enciclopedia" },
   { href: "/biblioteca", label: "Biblioteca" },
   { href: "/investigar", label: "Investigar" },
+  { href: "/agentes", label: "Agentes" },
 ];
 
 export function Nav() {

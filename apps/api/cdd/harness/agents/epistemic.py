@@ -28,7 +28,9 @@ from ...experience.contracts import (
 from ...experience.eras import UNIVERSAL
 from ...library.embeddings import _norm
 from ..context import AgentContext, NoEvidence
+from ..registry import CLINICAL
 from .answer import without_model
+from .deliberation import assemble
 
 ERA_BOUNDS = [(-10_000, 0, "Antigüedad (a. e. c.)"), (1, 399, "Siglos I–IV"), (400, 1399, "Antigüedad tardía y Edad Media"),
               (1400, 1799, "Imprenta, Renacimiento y Reforma"), (1800, 3000, "Época contemporánea")]
@@ -297,6 +299,10 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
                        "dates_removed": sum(x.get("undated", 0) for x in readings)}
         if failed and len(readings) > 1:
             limitations.append(f"{failed} de las lecturas previstas no se completaron: la cronología puede tener lagunas.")
+    council = assemble(ctx, pclaims)
+    if council and any(m.code in CLINICAL for m in council.members):
+        limitations.append("Trata de salud física o mental: es información académica, no un diagnóstico ni un consejo clínico. "
+                           "Ante un problema personal, consulta a un profesional sanitario; si hay riesgo inmediato, a los servicios de emergencia.")
     packet = KnowledgePacket(
         run_id=ctx.run_id, question=run["prompt"], topic=(run["intent"] or {}).get("topic"),
         generated_at=datetime.now(UTC).isoformat(), claims=pclaims, excluded_claims=ver["rejected"] + retracted_out,
@@ -304,6 +310,6 @@ def citation_verifier(ctx: AgentContext) -> dict[str, Any]:
         uncertainties=ctx.deps["cross_examine"]["uncertainties"],
         limitations=limitations,
         coverage={"by_era": ctx.deps["analyze"]["coverage_by_era"], "gaps": ctx.deps["analyze"]["gaps"]},
-        answer=_answer(ctx, run["prompt"], claims, {c.id for c in pclaims}))
+        answer=_answer(ctx, run["prompt"], claims, {c.id for c in pclaims}), council=council)
     packet.sha256 = packet_hash(packet)
     return {"knowledge_packet": packet.model_dump()}

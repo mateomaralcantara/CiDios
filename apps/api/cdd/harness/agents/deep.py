@@ -24,10 +24,13 @@ from ...library.embeddings import _norm, embed_documents
 from ...library.external import document_body, ingest_candidate, usable
 from ...library.ingest import chunk_text, normalize_text
 from ...providers import gemini
+from .. import council
 from ..context import AgentContext
+from ..registry import BY_CODE
 
 INGEST_BATCH = 25
 CHUNKS_PER_FULLTEXT = 6
+SMALLEST_BATCH = 4               # menos fragmentos que estos no dan para una lectura aparte
 MIN_OVERLAP = 0.34               # parte de los términos de la consulta que debe aparecer en la obra
 ARXIV_PAUSE_S = 3.0              # arXiv pide 3 s entre peticiones
 RETRY_PAUSE_S = 2.0
@@ -55,19 +58,26 @@ FALLBACK_ANGLES = [("", "panorama general"), ("history", "historia"), ("origins"
                    ("theology", "teología"), ("chronology dating", "cronología"), ("recent developments", "avances recientes")]
 
 
-def plan_subquestions(question: str, topic: str | None, n: int) -> tuple[list[dict[str, Any]], list[dict], str | None]:
+def plan_subquestions(question: str, topic: str | None, n: int, seats: list[str] | None = None) -> tuple[list[dict[str, Any]], list[dict], str | None]:
     """Subpreguntas con sus consultas. Devuelve también el consumo del modelo y, si falló, el motivo."""
     from .discovery import PLANNER_TOKENS, UNDERSTAND, plan_queries
     usage: list[dict] = []
     error = None
+    seats = seats or []
+    table = ""
+    if seats:
+        table = ("\n\nLa investigan varios especialistas, cada uno desde su disciplina. Formula las subpreguntas EN ESTE ORDEN, cada una con la "
+                 "mirada, los términos y las pruebas propias de quien la recibe, siempre sobre la pregunta planteada:\n"
+                 + "\n".join(f"{i + 1}. {BY_CODE[c].name_es}" for i, c in enumerate(seats[:n]))
+                 + "\nCómo nombra cada disciplina sus temas (orientativo):\n" + council.vocabulary(list(dict.fromkeys(seats))))
     if gemini.configured():
         try:
             res = gemini.GeminiClient().generate_json(
-                PLANNER.format(n=n) + UNDERSTAND, f"Pregunta de investigación: {question}\nÁrea: {topic or 'no identificada'}",
+                PLANNER.format(n=n) + UNDERSTAND + table, f"Pregunta de investigación: {question}\nÁrea: {topic or 'no identificada'}",
                 SUBQUESTION_SCHEMA, max_output_tokens=2 * PLANNER_TOKENS)
             usage.append(res.usage())
             out, seen = [], set()
-            for sq in (res.data.get("subquestions") or [])[:n]:
+            for pos, sq in enumerate((res.data.get("subquestions") or [])[:n]):
                 queries = []
                 for q in [*(sq.get("queries_en") or [])[:2], *(sq.get("queries_es") or [])[:1]]:
                     q = re.sub(r"\s+", " ", str(q)).strip()[:200]
@@ -75,18 +85,23 @@ def plan_subquestions(question: str, topic: str | None, n: int) -> tuple[list[di
                         seen.add(q.lower())
                         queries.append(q)
                 if queries:
-                    out.append({"question": str(sq.get("question") or queries[0])[:300], "queries": queries})
+                    out.append({"question": str(sq.get("question") or queries[0])[:300], "queries": queries,
+                                **({"seat": seats[pos]} if pos < len(seats) else {})})
             if out:
                 return out, usage, None
             error = "el modelo no propuso subpreguntas"
         except gemini.GeminiError as e:
             error = str(e)
             usage += [e.usage] if e.usage else []
-    base, _ = plan_queries(question, topic)
+    base, _ = plan_queries(question, topic, specialists=seats[:1])
     seed = base[-1]                      # la consulta del área en inglés, o los términos de la propia pregunta
     out = [{"question": f"{label}: {question[:200]}", "queries": [f"{seed} {angle}".strip()]} for angle, label in FALLBACK_ANGLES[:n]]
     if len(base) > 1:
         out[0]["queries"].insert(0, base[0])
+    for sq, seat in zip(out, seats, strict=False):
+        sq["seat"] = seat
+        if seat != seats[0]:             # sin modelo, cada especialista busca al menos con el vocabulario de su disciplina
+            sq["queries"].append(f"{' '.join(_norm(question)[:4])} {council.discipline(seat).vocabulary[0]}")
     return out, usage, error
 
 
@@ -235,11 +250,11 @@ def discover(ctx: AgentContext) -> dict[str, Any]:
     question, topic = ctx.task_input["question"], ctx.task_input.get("topic")
     if gemini.configured():
         ctx.tool("llm.generate")
-    subquestions, usage, error = plan_subquestions(question, topic, s.deep_subquestions)
+    subquestions, usage, error = plan_subquestions(question, topic, s.deep_subquestions, ctx.task_input.get("seats"))
     if error:
         ctx.log(f"Gemini no pudo dividir la pregunta ({error}); se usan ángulos de búsqueda fijos", level="warning")
     ctx.log(f"La pregunta se divide en {len(subquestions)} líneas de búsqueda", data={"subquestions": subquestions})
-    sources = sources_for(topic, s.connectors_enabled)
+    sources = sources_for(topic, s.connectors_enabled, council.sources(ctx.task_input.get("council") or []))
     ctx.tool("connectors.query")
     found = broad_search(subquestions, sources)
     reports = [{"connector": r.connector, "query": r.query, "ok": r.ok, "n": len(r.candidates), "total": r.total, "error": r.error}
@@ -266,8 +281,11 @@ def discover(ctx: AgentContext) -> dict[str, Any]:
 _DATE_HINT = re.compile(r"\b\d{3,4}\b|centur|siglo|million|billion|years ago|\bBCE?\b", re.I)
 
 
-def reading_batches(rows: list[dict[str, Any]], discovery: dict[str, Any], batches: int, per_batch: int) -> list[list[dict[str, Any]]]:
-    """Reparto determinista (todas las tareas de lectura calculan el mismo): agrupa por subpregunta y conserva lo más pertinente."""
+def reading_batches(rows: list[dict[str, Any]], discovery: dict[str, Any], batches: int, per_batch: int, least: int = 1,
+                    ) -> list[list[dict[str, Any]]]:
+    """Reparto determinista (todas las tareas de lectura calculan el mismo): agrupa por subpregunta y conserva lo más pertinente.
+
+    «least»: con pocas obras se hacen lotes más pequeños para que lean todos los especialistas convocados."""
     meta = {d["document_id"]: d for d in discovery.get("documents", [])}
     terms = [_stems(" ".join(sq["queries"]) + " " + sq["question"]) for sq in discovery.get("subquestions", [])]
     by_doc: dict[str, list[dict[str, Any]]] = {}
@@ -287,6 +305,33 @@ def reading_batches(rows: list[dict[str, Any]], discovery: dict[str, Any], batch
         pieces += [(sc, facet, doc_id, r["ordinal"], r) for sc, r in scored[:CHUNKS_PER_FULLTEXT]]
     pieces.sort(key=lambda p: (-p[0], p[2], p[3]))
     kept = sorted(pieces[: batches * per_batch], key=lambda p: (p[1], p[2], p[3]))
-    n = min(batches, math.ceil(len(kept) / per_batch)) if kept else 0
+    n = min(batches, max(math.ceil(len(kept) / per_batch), min(least, len(kept) // SMALLEST_BATCH))) if kept else 0
     size = math.ceil(len(kept) / n) if n else 0
     return [[p[4] for p in kept[i * size:(i + 1) * size]] for i in range(n)]
+
+
+def batch_for(i: int, batches: list[list[dict[str, Any]]], discovery: dict[str, Any], seats: list[str]) -> int | None:
+    """Qué lote lee la tarea i: a cada especialista, los de sus subpreguntas; los que sobran se reparten para que nada quede sin leer."""
+    facet_of = {d["document_id"]: d.get("facet") for d in discovery.get("documents", [])}
+    subs = discovery.get("subquestions", [])
+
+    def owner(batch: list[dict[str, Any]]) -> str | None:
+        count: dict[str, int] = {}
+        for r in batch:
+            f = facet_of.get(str(r["doc_id"]))
+            seat = subs[f].get("seat") if f is not None and f < len(subs) else None
+            if seat:
+                count[seat] = count.get(seat, 0) + 1
+        return max(sorted(count), key=lambda k: count[k]) if count else None
+    owners = [owner(b) for b in batches]
+    free = list(range(len(batches)))
+    given: dict[int, int] = {}
+    for t, seat in enumerate(seats, 1):
+        mine = next((b for b in free if owners[b] == seat), None)
+        if mine is not None:
+            given[t] = mine
+            free.remove(mine)
+    for t in range(1, len(seats) + 1):
+        if t not in given and free:
+            given[t] = free.pop(0)
+    return given.get(i)

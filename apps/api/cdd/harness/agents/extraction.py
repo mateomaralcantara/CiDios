@@ -23,14 +23,16 @@ from ...providers import gemini, llm, ollama
 from ...security.injection import wrap_untrusted
 from .. import budget
 from ..context import AgentContext
+from ..registry import BY_CODE
+from ..skills import rules_for
 from .answer import direct_answer
-from .deep import BIBLIOGRAPHIC_LOCATOR, reading_batches
+from .deep import BIBLIOGRAPHIC_LOCATOR, batch_for, reading_batches
 
 CATEGORIES = ["empirical_fact", "historical_document", "scholarly_consensus", "scientific_hypothesis", "philosophical_argument",
               "theological_interpretation", "religious_belief", "contested", "uncorroborated", "open_question"]
 PRECISIONS = ["exact_day", "exact_year", "approximate_year", "range", "decade", "century", "disputed", "unknown"]
 STANCES = ["supports", "challenges", "contextualizes", "qualifies"]
-PROMPT_VERSION = "extract-v4"
+PROMPT_VERSION = "extract-v5"
 
 SCHEMA = {"type": "OBJECT", "properties": {
     "claims": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
@@ -82,10 +84,15 @@ Reglas obligatorias:
    afirmación atribuida a quien la sostiene. Una fecha calculada por una tradición es la de esa tradición, no un hecho demostrado.
 7. Máximo {max_claims} afirmaciones; prefiere pocas y bien respaldadas."""
 
-ROLES = {"biblical_historian": "historiador bíblico", "comparative_theologian": "teólogo comparativo",
-         "philosopher_of_religion": "filósofo de la religión", "cosmologist": "cosmólogo y astrofísico",
-         "fundamental_physicist": "especialista en física fundamental", "evolutionary_biologist": "biólogo evolutivo",
-         "archaeologist": "arqueólogo e historiógrafo", "neuro_psychologist": "especialista en neurociencia y psicología de la religión"}
+
+def _instructions(code: str, local: bool = False) -> str:
+    """Reglas comunes más las skills del especialista. Al modelo local, solo su disciplina: cada palabra de más le resta lectura."""
+    spec = BY_CODE.get(code)
+    return rules_for(spec.skills[:1] if local else spec.skills) if spec else ""
+
+
+def _role(code: str) -> str:
+    return BY_CODE[code].label if code in BY_CODE else "investigador"
 
 
 def _ws(s: str) -> str:
@@ -138,7 +145,8 @@ def _ask(ctx: AgentContext, rows: list[dict[str, Any]], *, max_claims: int, max_
     if client.provider == "ollama":
         extra_rules, schema = extra_rules + LOCAL_RULES, ollama.only_these(LOCAL_SCHEMA, "chunk", list(ref))
     return client.generate_json(
-        SYSTEM.format(role=ROLES.get(ctx.agent_code, "investigador"), max_claims=max_claims) + extra_rules,
+        SYSTEM.format(role=_role(ctx.agent_code), max_claims=max_claims)
+        + _instructions(ctx.agent_code, client.provider == "ollama") + extra_rules,
         f"Pregunta de investigación: {ctx.task_input['question']}\n\nFragmentos disponibles ({len(ref)}):\n\n{docs}",
         schema, max_output_tokens=max_output_tokens)
 
@@ -264,8 +272,10 @@ def _spread(rows: list[dict[str, Any]], queries: list[str]) -> list[dict[str, An
 def area_specialist(ctx: AgentContext) -> dict[str, Any]:
     if ctx.task_input.get("mode") == "answer":
         return direct_answer(ctx)
-    if ctx.task_input.get("batches"):
-        return _read_batch(ctx)
+    return {**(_read_batch(ctx) if ctx.task_input.get("batches") else _read_once(ctx)), "seat": ctx.agent_code}
+
+
+def _read_once(ctx: AgentContext) -> dict[str, Any]:
     s = get_settings()
     ctx.tool("evidence.read")
     rows, topic_id = _load_chunks(ctx, _gather_chunks(ctx))
@@ -287,7 +297,7 @@ def area_specialist(ctx: AgentContext) -> dict[str, Any]:
         factor = s.llm_wide_factor if wide else 1
         size, max_claims = (s.ollama_max_chunks, s.ollama_max_claims) if local else (s.llm_max_chunks * factor, s.llm_max_claims * factor)
         readings = s.ollama_wide_readings if local and wide else 1
-        room = client.max_prompt_chars() - len(SYSTEM) - 1500 - len(PART_RULES)
+        room = client.max_prompt_chars() - len(SYSTEM) - 1500 - len(PART_RULES) - len(_instructions(ctx.agent_code, local))
         _discard_previous(ctx, prefix)
         total: dict[str, Any] = {"accepted": [], "proposed": 0, "dropped": [], "unanswered": [], "sent": 0, "undated": 0, "model": None}
         left = rows
@@ -310,7 +320,7 @@ def area_specialist(ctx: AgentContext) -> dict[str, Any]:
             spent.append(res.usage())
             accepted, dropped, undated = _store(ctx, res, chosen, topic_id, prefix + (f"{n}-" if readings > 1 else ""))
             proposed = len(res.data.get("claims", [])) if isinstance(res.data, dict) else 0
-            ctx.log(f"{ROLES.get(ctx.agent_code, 'investigador')}{f', lectura {n} de {readings}' if readings > 1 else ''}: {proposed} afirmaciones "
+            ctx.log(f"{_role(ctx.agent_code)}{f', lectura {n} de {readings}' if readings > 1 else ''}: {proposed} afirmaciones "
                     f"propuestas por {res.model}; {len(accepted)} aceptadas tras verificar las citas",
                     data={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "usd": round(res.usd, 6)})
             total["accepted"] += accepted
@@ -354,14 +364,16 @@ def _read_batch(ctx: AgentContext) -> dict[str, Any]:
     discovery = ctx.deps.get("acquire_published", {})
     ctx.tool("evidence.read")
     rows, topic_id = _load_chunks(ctx, _gather_chunks(ctx))
-    plan = reading_batches(rows, discovery, n, s.deep_chunks_per_batch)
-    if i > len(plan):
+    seats = ctx.task_input.get("seats") or [ctx.agent_code] * n
+    plan = reading_batches(rows, discovery, n, s.deep_chunks_per_batch, least=len(set(seats)))
+    mine = batch_for(i, plan, discovery, seats)
+    if mine is None:
         return _result([], 0, [], "", [], chunks_sent=0)
-    batch = plan[i - 1]
+    batch = plan[mine]
     subs = discovery.get("subquestions", [])
     facet_of = {d["document_id"]: d["facet"] for d in discovery.get("documents", [])}
     facets = sorted({facet_of[str(r["doc_id"])] for r in batch if str(r["doc_id"]) in facet_of})
-    rules = DEEP_RULES.format(i=i, n=len(plan), subquestions="\n".join(f"- {subs[f]['question']}" for f in facets if f < len(subs)) or "- (general)")
+    rules = DEEP_RULES.format(i=mine + 1, n=len(plan), subquestions="\n".join(f"- {subs[f]['question']}" for f in facets if f < len(subs)) or "- (general)")
     ctx.tool("llm.generate")
     ctx.tool("evidence.write")
     totals: dict[str, Any] = {"accepted": [], "proposed": 0, "dropped": [], "undated": 0, "usage": [], "unanswered": [], "errors": [],
@@ -372,7 +384,7 @@ def _read_batch(ctx: AgentContext) -> dict[str, Any]:
     queue = [(batch, "")]
     while queue:
         part, suffix = queue.pop(0)
-        chars = len(SYSTEM) + len(rules) + sum(len(r["content"]) + 200 for r in part)
+        chars = len(SYSTEM) + len(_instructions(ctx.agent_code)) + len(rules) + sum(len(r["content"]) + 200 for r in part)
         amount = Decimal(str(round(gemini.estimate_usd(chars, BATCH_OUTPUT_TOKENS), 6)))
         with service_tx() as conn:
             decision = budget.hold(conn, run_id=ctx.run_id, agent_code=ctx.agent_code, amount=amount, provider="gemini")
@@ -402,7 +414,7 @@ def _read_batch(ctx: AgentContext) -> dict[str, Any]:
         totals["usage"].append(res.usage())
         totals["unanswered"].append(_unanswered(res))
         totals["model"], totals["sent"] = res.model, totals["sent"] + len(part)
-    ctx.log(f"Lectura {i} de {len(plan)}: {len(batch)} fragmentos leídos, {len(totals['accepted'])} hechos con cita comprobada")
+    ctx.log(f"{_role(ctx.agent_code)}, lectura {mine + 1} de {len(plan)}: {len(batch)} fragmentos leídos, {len(totals['accepted'])} hechos con cita comprobada")
     return _result(totals["accepted"], totals["proposed"], totals["dropped"], " ".join(x for x in totals["unanswered"] if x), totals["usage"],
                    chunks_sent=totals["sent"], model=totals["model"], undated=totals["undated"],
                    **({"llm_error": "; ".join(totals["errors"])[:500]} if totals["errors"] else {}))

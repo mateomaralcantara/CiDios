@@ -36,7 +36,7 @@ pon `CDD_OLLAMA_MODEL=nombre` en `apps/api/.env`. Detalles en [`docs/OLLAMA.md`]
 
 - ✅ **Prueba final obligatoria superada en un navegador real**: 16/16 comprobaciones (`apps/web/e2e/final-test.mjs`).
 - ✅ **124 pruebas de backend** sobre PostgreSQL 16 + pgvector real (RLS, HARNESS, API, contratos, conectores, resiliencia); 84 % de cobertura.
-- ✅ 20 de los 40 agentes operativos (los demás están registrados con su contrato y nunca se asignan).
+- ✅ 47 de los 62 agentes trabajan ya, 31 de ellos especialistas con sus propias skills (los demás están diseñados y nunca se asignan).
 - ✅ Tolerancia a fallos: una investigación interrumpida por un reinicio se retoma sola; si cae la base, la API sigue viva y responde 503.
 - ✅ Publicado con Supabase, Render y Vercel; Gemini opcional; OpenAlex, Crossref y Europe PMC comprobados contra los servicios reales.
 - ✅ 23 de las 76 tablas diseñadas, todas con RLS.
@@ -63,7 +63,7 @@ Abre http://localhost:3000 → **Entrar** → «Usuario» → **Investigar** (la
 
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Modelo de datos (76 tablas, RLS)](docs/DATA-MODEL.md)
-- [40 agentes](docs/AGENTS.md)
+- [62 agentes y sus skills](docs/AGENTS.md)
 - [Seguridad](docs/SECURITY.md)
 - [Runbook (local, Vercel, worker)](docs/RUNBOOK.md)
 - [Conectar a Supabase paso a paso](docs/SUPABASE.md)

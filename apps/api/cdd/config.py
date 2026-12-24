@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     deep_results_per_query: int = 100           # resultados por consulta en OpenAlex (máximo 200)
     deep_max_works: int = 300                   # obras que se incorporan a la biblioteca
     deep_fulltext_max: int = 25                 # artículos leídos con su texto completo
+    council_size: int = 5                       # especialistas que leen por separado en la investigación profunda
     deep_batches: int = 10                      # lecturas del modelo, cada una con su propio punto de recuperación
     deep_chunks_per_batch: int = 40
     deep_claims_per_batch: int = 20

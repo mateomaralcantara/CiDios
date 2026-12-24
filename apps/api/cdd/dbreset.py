@@ -54,7 +54,38 @@ def reset(database_url: str) -> None:
         for f in files:
             print(f"→ {f.name}")
             conn.execute(adapt(f.read_text(encoding="utf-8"), available))
+        _record(conn, [f.name.split("_", 1) for f in files[1:]])
     print(f"Base {name} lista.")
+
+
+def _record(conn: psycopg.Connection, versions: list[list[str]]) -> None:
+    from .migrate import _ensure_table
+    _ensure_table(conn)
+    for v, n in versions:
+        conn.execute("insert into supabase_migrations.schema_migrations (version, name) values (%s,%s) on conflict (version) do nothing",
+                     (v, n.removesuffix(".sql")))
+
+
+FIRST_RECORDED = "20261224000011"     # las bases locales anteriores no anotaban qué migraciones tenían; todas llegaban hasta la previa a esta
+
+
+def update_local(database_url: str) -> list[str]:
+    """Pone al día una base local que ya existe, sin borrar nada. Devuelve las migraciones aplicadas."""
+    from .migrate import applied_versions, migration_files
+    applied = []
+    with psycopg.connect(database_url, autocommit=True) as conn:
+        done = applied_versions(conn)
+        if not done:
+            _record(conn, [[v, n] for v, n, _ in migration_files() if v < FIRST_RECORDED])
+            done = applied_versions(conn)
+        available = {r[0] for r in conn.execute("select name from pg_available_extensions").fetchall()}
+        for v, n, f in migration_files():
+            if v not in done:
+                with conn.transaction():
+                    conn.execute(adapt(f.read_text(encoding="utf-8"), available))
+                    _record(conn, [[v, n]])
+                applied.append(n)
+    return applied
 
 
 if __name__ == "__main__":

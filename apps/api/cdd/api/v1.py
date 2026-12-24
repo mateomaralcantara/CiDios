@@ -19,6 +19,9 @@ from ..evidence.service import claims_by_topic, compare_perspectives, get_claims
 from ..experience.contracts import ExperienceSpec
 from ..experience.export import to_markdown
 from ..harness import engine
+from ..harness.registry import AGENTS, BY_CODE, SPECIALIST_CODES
+from ..harness.skills import KINDS
+from ..harness.skills import load as load_skills
 from ..harness.states import MAIN_CHAIN, InvalidTransition
 from ..library.ingest import DocumentInput, DuplicateDocument, LicenseBlocked, ingest_document
 from ..library.search import search
@@ -75,6 +78,18 @@ def me(p: Principal = Depends(get_principal)) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ enciclopedia
+@router.get("/agents")
+def agents() -> dict[str, Any]:
+    """Quién trabaja aquí: nombre, misión y skills. Es información pública."""
+    with service_tx() as conn:
+        on = {r["code"] for r in conn.execute("select code from public.agent_definitions where status='operational' and enabled").fetchall()}
+    skills = load_skills()
+    return {"agents": [{"code": a.code, "number": a.number, "name": a.nick, "role": a.name_es, "family": a.family.split("-", 1)[1], "mission": a.mission,
+                        "working": a.code in on, "uses_ai": a.execution_model != "deterministic", "specialist": a.code in SPECIALIST_CODES,
+                        "rules": list(a.rules), "skills": [{"code": s, "name": skills[s].name, "kind": KINDS[skills[s].kind], "rules": list(skills[s].rules)}
+                                                           for s in a.skills]} for a in AGENTS]}
+
+
 @router.get("/topics")
 def topics(p: Principal = Depends(get_principal)) -> list[dict[str, Any]]:
     with user_tx(p.claims) as conn:
@@ -290,6 +305,8 @@ def run_detail(run_id: str, p: Principal = Depends(require_user)) -> dict[str, A
                                  cross join lateral jsonb_array_elements_text(coalesce(e.knowledge_packet#>'{dimensions,memory,runs}', '[]')) m(id)
                                  join public.harness_runs r on r.id::text = m.id join public.investigations i on i.id = r.investigation_id
                                  where e.run_id = %s and i.owner_id = %s""", (run_id, p.user_id)).fetchall()
+    for t in tasks:
+        t["agent_name"] = BY_CODE[t["agent_code"]].label if t["agent_code"] in BY_CODE else t["agent_code"]
     return _jsonable({"run": run, "investigation": inv, "memory": memory, "tasks": tasks, "costs": costs, "checkpoints": checkpoints,
                       "state_chain": MAIN_CHAIN})
 
@@ -508,7 +525,8 @@ def overview(p: Principal = Depends(require_owner)) -> dict[str, Any]:
 @admin.get("/agents")
 def admin_agents(p: Principal = Depends(require_owner)) -> list[dict[str, Any]]:
     with user_tx(p.claims) as conn:
-        return _jsonable(conn.execute("select * from public.agent_definitions order by number").fetchall())
+        rows = conn.execute("select * from public.agent_definitions order by number").fetchall()
+    return _jsonable([{**r, "nick": BY_CODE[r["code"]].nick if r["code"] in BY_CODE else ""} for r in rows])
 
 
 class AgentPatch(BaseModel):

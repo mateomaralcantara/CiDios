@@ -112,6 +112,8 @@ class State:
     readings = 0
     fail_batches: set[int] = set()
     truncate_first = False
+    names: list[str] = []
+    critics = False
 
 
 def inverted(text):
@@ -133,6 +135,32 @@ def works():
              "cited_by_count": 10, "is_retracted": False, "primary_location": {"source": {"display_name": "J", "type": "journal"}}} for w in YEARS]
 
 
+def council_reply(body):
+    """El Consejo simulado mezcla puntos válidos con otros que el sistema debe rechazar."""
+    asked = body["generationConfig"]["responseSchema"]["properties"]
+    seen = re.findall(r"(A\d+) \[([^ ]+) · [^]]*\] En (\d{4})", body["contents"][0]["parts"][0]["text"])
+    if "objections" in asked:
+        a, _, y = seen[0]
+        return {"objections": [{"claims": [a], "kind": "evidencia_debil", "text": f"El cambio de {y} descansa en un solo estudio ({a}). Afecta a 777 autores."},
+                               {"claims": ["A999"], "kind": "generalizacion", "text": "Objeción sin afirmación real."}]}
+    if "tensions" in asked:
+        return {"tensions": [{"claims": [seen[0][0], seen[1][0]], "kind": "contradiccion", "text": "Ambas se presentan como la primera explicación."},
+                             {"claims": [seen[0][0]], "kind": "contradiccion", "text": "Una afirmación no choca consigo misma."}]}
+    if "views" in asked:
+        by = {}
+        for a, who, y in seen:
+            by.setdefault(who, []).append((a, y))
+        names = list(by)
+        views = [{"specialist": n, "claims": [by[n][0][0]], "text": f"Documenta la propuesta de {by[n][0][1]}."} for n in names]
+        views.append({"specialist": "Merlín", "claims": [seen[0][0]], "text": "No existe."})
+        State.names, State.critics = names, "Críticas de otros miembros" in body["contents"][0]["parts"][0]["text"]
+        other = by[names[1]][0][0] if len(names) > 1 else seen[0][0]
+        return {"views": views, "agreements": [{"claims": [by[names[0]][0][0], other], "text": "La explicación cambió con el tiempo."},
+                                               {"claims": [x[0] for x in by[names[0]][:2]], "text": "Acuerdo de uno consigo mismo."}],
+                "conclusion": {"claims": [seen[0][0]], "text": "La explicación ha cambiado muchas veces. Hubo 4321 teorías."}}
+    return None
+
+
 def handler(req: httpx.Request) -> httpx.Response:
     if req.url.host == "api.openalex.org":
         return httpx.Response(200, json={"meta": {"count": 5000}, "results": works() if req.url.path == "/works" else []})
@@ -145,6 +173,8 @@ def handler(req: httpx.Request) -> httpx.Response:
                                  for i, w in enumerate(["history", "origin", "cosmology"])]}
     elif "science" in body["generationConfig"]["responseSchema"]["properties"]:
         data = {"science": {"datum": "", "explanation": "Hay varias explicaciones.", "certainty": "none", "claims": ["A1"]}, "others": []}
+    elif council := council_reply(body):
+        data = council
     else:
         State.readings += 1
         part = int(re.search(r"parte (\d+) de", body["systemInstruction"]["parts"][0]["text"]).group(1))
