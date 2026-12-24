@@ -210,7 +210,7 @@ def html(page: Page) -> Text:
     out.body = "\n\n".join(p for b in map(_chapter, _main(tree)) for p in ([b] if b.startswith("## ") else split_long(b)))
     site = meta.get("og:site_name") or urlsplit(page.url).hostname or ""
     head, _, tail = out.title.rpartition(" - ")
-    if head and re.sub(r"\W", "", tail).lower() in re.sub(r"\W", "", site).lower():        # «Libro I - Wikisource» → «Libro I»
+    if head and re.sub(r"\W", "", tail.split(",")[0]).lower() in re.sub(r"\W", "", site).lower():        # «Libro I - Wikisource» → «Libro I»
         out.title = head
     out.needs_browser = len(out.body) < 200 and len(out.links) < 10 and sum(n.tag == "script" for n in tree.all) > 2
     return out

@@ -246,3 +246,8 @@ def test_sitemaps_feed_whole_site_tasks(client):
     SITE["/m1.xml"] = (200, "application/xml", "<urlset><url><loc>https://textos.org/libro/2</loc></url><url><loc>https://otro.org/x</loc></url></urlset>")
     task = {"scope": "host", "seeds": ["https://textos.org/"], "max_pages": 10}
     assert service._sitemap(task, "https://textos.org/") == ["https://textos.org/libro/2"]
+
+
+def test_the_site_name_is_trimmed_from_titles():
+    t = extract.read(Page("https://en.wikisource.org/wiki/x", 200, "text/html", "utf-8", httpx.Headers(), b"<title>Apology - Wikisource, the free online library</title><p>x</p>"))
+    assert t.title == "Apology"

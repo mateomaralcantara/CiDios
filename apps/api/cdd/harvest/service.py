@@ -31,7 +31,18 @@ TEMPLATES: list[dict[str, Any]] = [{
     "id": "ciudad-de-dios", "name": "La ciudad de Dios, de Agustín de Hipona",
     "about": "La gran defensa del cristianismo de la Antigüedad, en español y completa: 22 libros en Wikisource, con licencia abierta.",
     "seeds": ["https://es.wikisource.org/wiki/La_ciudad_de_Dios"], "scope": "prefix", "max_pages": 30, "max_depth": 1, "delay_s": 5,
-    "doc_kind": "primary_text", "authors": ["Agustín de Hipona"], "keywords": []}]
+    "doc_kind": "primary_text", "authors": ["Agustín de Hipona"], "keywords": []}, {
+    "id": "octavio", "name": "El Octavio, de Minucio Félix",
+    "about": "Una de las primeras defensas del cristianismo en latín (hacia los siglos II o III): un diálogo entre un pagano y un cristiano. En español, en Wikisource.",
+    "seeds": ["https://es.wikisource.org/wiki/El_Octavio"], "scope": "page", "max_pages": 1, "max_depth": 0, "delay_s": 5,
+    "doc_kind": "primary_text", "authors": ["Marco Minucio Félix"], "keywords": []}, {
+    "id": "apologistas-siglo-ii", "name": "Apologistas del siglo II (en inglés)",
+    "about": "Justino Mártir, la Carta a Diogneto, Atenágoras, Taciano, Teófilo y el Apologético de Tertuliano, en la colección Ante-Nicene Fathers de Wikisource. "
+             "Están en inglés: hoy una pregunta en español todavía no los encuentra.",
+    "seeds": [f"https://en.wikisource.org/wiki/Ante-Nicene_Fathers/{w}" for w in (
+        "Volume_I/The_First_Apology", "Volume_I/The_Second_Apology", "Volume_I/Dialogue_with_Trypho", "Volume_I/Epistle_to_Diognetus",
+        "Volume_II/A_Plea_for_the_Christians", "Volume_II/Address_to_the_Greeks", "Volume_II/Theophilus_to_Autolycus", "Volume_III/Apologetic/Apology")],
+    "scope": "prefix", "max_pages": 200, "max_depth": 2, "delay_s": 6, "doc_kind": "primary_text", "authors": [], "keywords": []}]
 
 
 class HarvestError(Exception):
