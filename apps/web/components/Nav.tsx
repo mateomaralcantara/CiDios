@@ -26,7 +26,7 @@ export function Nav() {
   }, []);
   const staff = session?.role === "owner" || session?.role === "editor";
   const links = [...LINKS, ...(session ? [{ href: "/investigaciones", label: "Mis investigaciones" }] : []), ...(staff ? [{ href: "/revision", label: "Revisión" }] : []),
-                 ...(session?.role === "owner" ? [{ href: "/admin", label: "Centro de control" }] : [])];
+                 ...(session?.role === "owner" ? [{ href: "/recoleccion", label: "Recolector" }, { href: "/admin", label: "Centro de control" }] : [])];
   const isActive = (href: string) => (href === "/" ? path === "/" || path?.startsWith("/areas") : path === href || path?.startsWith(`${href}/`) || (href === "/investigaciones" && path?.startsWith("/ejecuciones")));
   return (
     <header translate="no" className="ui sticky top-0 z-30 border-b backdrop-blur-md"

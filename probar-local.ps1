@@ -16,7 +16,7 @@ if ($SinNavegador) { $opts += "--sin-navegador" }
 $env:PYTHONUTF8 = "1"
 Push-Location $api
 try {
-  & $py -m pip install --quiet --disable-pip-version-check "pixeltable-pgserver==0.7.2"
+  & $py -m pip install --quiet --disable-pip-version-check "pixeltable-pgserver==0.7.2" "pypdf>=5"
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   & $py -m cdd.probar_local @opts
   $code = $LASTEXITCODE

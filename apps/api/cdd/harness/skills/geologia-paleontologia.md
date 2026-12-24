@@ -1,7 +1,7 @@
 ---
 name: Geología, paleontología y clima
 kind: disciplina
-keywords: geolog, tierra, paleontolog, dinosaurio, extincion, volcan, terremoto, glaciacion, clima, diluvio, estrato, datacion radiometrica, tectonic, inundacion
+keywords: edad de la tierra, edad del mundo, nacio el mundo, geolog, tierra, paleontolog, dinosaurio, extincion, volcan, terremoto, glaciacion, clima, diluvio, estrato, datacion radiometrica, tectonic, inundacion
 vocabulary: geochronology radiometric dating, stratigraphy, mass extinction, flood geology evidence, paleoclimate
 sources: openalex, crossref, europepmc
 with: cosmologist, evolutionary_biologist, archaeologist, chemist, biblical_historian

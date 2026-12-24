@@ -124,6 +124,8 @@ pydantic-settings==2.16.4
     # via cdd-api (pyproject.toml)
 pyjwt==2.15.1
     # via cdd-api (pyproject.toml)
+pypdf==7.4.2
+    # via cdd-api (pyproject.toml)
 python-dotenv==1.2.4
     # via
     #   pydantic-settings

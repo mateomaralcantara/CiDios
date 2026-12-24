@@ -16,7 +16,7 @@ from cdd.harness.agents import deep, extraction
 from cdd.harness.agents.deliberation import balance, points, views
 from cdd.harness.agents.governance import _fold, _topic
 from cdd.harness.engine import AGENT_FUNCTIONS
-from cdd.harness.registry import AGENTS, BY_CODE, OPERATIONAL, SPECIALIST_CODES
+from cdd.harness.registry import AGENTS, BY_CODE, OPERATIONAL, SPECIALIST_CODES, STANDALONE
 from cdd.main import app
 from cdd.paths import repo_root
 
@@ -32,7 +32,7 @@ def summon(q: str, n: int = 5) -> list[str]:
 
 
 def test_every_working_agent_exists_and_has_identity():
-    assert {a.code for a in OPERATIONAL} == set(AGENT_FUNCTIONS)          # ninguno se anuncia sin estar programado, ni al revés
+    assert {a.code for a in OPERATIONAL} == set(AGENT_FUNCTIONS) | STANDALONE          # ninguno se anuncia sin estar programado, ni al revés
     known = skills.load()
     for a in AGENTS:
         assert a.nick and a.mission and all(s in known for s in a.skills)
@@ -53,7 +53,8 @@ def test_each_specialist_has_its_own_discipline():
     ("¿Cuál es la causa de la esquizofrenia?", "psychiatrist"), ("¿Qué edad tiene el universo?", "cosmologist"),
     ("¿Qué dice el Corán sobre María?", "islam_scholar"), ("¿Existe la reencarnación?", "asian_religions_scholar"),
     ("¿Es inmoral la eutanasia?", "ethicist"), ("historia de la Reforma protestante", "church_historian"),
-    ("¿Demuestra algo sobre Dios el teorema de Gödel?", "mathematician"), ("¿Quién fue Adán?", "comparative_theologian"),
+    ("¿Demuestra algo sobre Dios el teorema de Gödel?", "mathematician"), ("¿Quién fue Adán?", "comparative_theologian"), ("¿Cuándo nació el mundo?", "cosmologist"),
+    ("¿Qué enseña la Iglesia católica sobre el purgatorio?", "catholic_theologian"), ("¿Cuál es la mejor defensa de la fe cristiana?", "christian_apologist"),
     ("¿Qué demuestran las excavaciones de Jericó?", "archaeologist"), ("zzz", "philosopher_of_religion")])
 def test_the_right_specialist_leads(question, leader):
     seats = summon(question)
@@ -193,7 +194,7 @@ def test_existing_local_database_is_updated_without_losing_data():
         conn.execute("alter table public.agent_definitions drop constraint agent_definitions_number_check")
         conn.execute("alter table public.agent_definitions add constraint agent_definitions_number_check check (number between 1 and 40)")
         conn.execute("insert into public.topics (slug, title, summary, sort_order) values ('mio','Mío','x',99)")
-    assert update_local(url) == ["agent_council", "debates"] and update_local(url) == []
+    assert update_local(url) == ["agent_council", "debates", "harvest"] and update_local(url) == []
     with psycopg.connect(url, autocommit=True) as conn:
         from psycopg.rows import dict_row
 

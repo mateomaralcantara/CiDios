@@ -27,8 +27,9 @@ DEBATERS = [*SPECIALIST_CODES, "methodological_skeptic", "logic_analyst", "hypot
 MODERATOR = "council_chair"
 # Un debate necesita miradas distintas: si el tema solo convoca a un lado, entra alguien del otro
 FAITH = ["comparative_theologian", "philosopher_of_religion", "biblical_historian", "hebrew_specialist", "church_historian", "judaism_scholar",
-         "islam_scholar", "asian_religions_scholar"]
-NATURE = ["cosmologist", "fundamental_physicist", "evolutionary_biologist", "neuro_psychologist", "psychologist", "psychiatrist", "physician", "geneticist",
+         "islam_scholar", "asian_religions_scholar", "catholic_theologian", "orthodox_theologian", "protestant_theologian", "patristics_scholar",
+         "christian_apologist", "muslim_apologist", "jewish_apologist"]
+NATURE = ["naturalist_critic", "cosmologist", "fundamental_physicist", "evolutionary_biologist", "neuro_psychologist", "psychologist", "psychiatrist", "physician", "geneticist",
           "geologist", "chemist", "archaeologist", "philosopher_of_science", "historian_of_science"]
 MIN_SEATS, MAX_SEATS, DEFAULT_SEATS = 2, 6, 4
 MAX_FACTS = 40

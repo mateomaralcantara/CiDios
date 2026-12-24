@@ -1,7 +1,7 @@
 ---
 name: Teología comparada
 kind: disciplina
-keywords: teolog, trinidad, pecado original, salvacion, gracia, encarnacion, doctrina, dogma, dios, adan, eva, genesis, eden, diluvio, jesus, cristo, angel, demonio, cielo, infierno
+keywords: nacio el mundo, origen del mundo, creacion del mundo, edad del mundo, teolog, trinidad, pecado original, salvacion, gracia, encarnacion, doctrina, dogma, dios, adan, eva, genesis, eden, diluvio, jesus, cristo, angel, demonio, cielo, infierno
 vocabulary: comparative theology, doctrine of God, Christology, systematic theology
 sources: openalex, crossref
 with: biblical_historian, philosopher_of_religion, judaism_scholar, islam_scholar, church_historian

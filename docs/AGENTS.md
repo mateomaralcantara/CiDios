@@ -2,7 +2,7 @@
 
 Generado con `python -m cdd.export_agents`. No editar a mano.
 
-63 agentes: **63 trabajan ya** (de ellos 31 especialistas) y 0 están solo diseñados; el planificador nunca asigna un agente que no exista de verdad.
+72 agentes: **72 trabajan ya** (de ellos 39 especialistas) y 0 están solo diseñados; el planificador nunca asigna un agente que no exista de verdad.
 
 Los especialistas comparten el mismo programa de lectura. Lo que cambia es su criterio: las skills que se añaden a sus instrucciones, los términos con que buscan y los catálogos que consultan. Las skills no contienen hechos: los hechos salen siempre de una obra, con cita literal.
 
@@ -38,6 +38,7 @@ La investigación Rápida usa solo al especialista que dirige.
 | 10 | **Lex** | Analizador de licencias (`license_analyst`) | Comprueba qué permite cada licencia y aparta lo que no se puede citar. | programadas: licenses.read | trabaja |
 | 11 | **Cifra** | Normalizador de identificadores (`identifier_normalizer`) | Descubre cuándo dos referencias son la misma obra. | programadas: — | trabaja |
 | 12 | **Sello** | Auditor de procedencia y duplicados (HARNESS de bibliografía) (`provenance_auditor`) | Comprueba de dónde sale cada obra y excluye las retractadas. | programadas: evidence.read, bibliography.resolve | trabaja |
+| 72 | **Rut** | Recolectora web (`web_harvester`) | Recorre los sitios que se le indican y lleva sus textos libres a tu biblioteca. | programadas: web.fetch, library.write | trabaja |
 
 ## III-Investigación científica y humanística
 
@@ -74,6 +75,14 @@ La investigación Rápida usa solo al especialista que dirige.
 | 59 | **Astrolabio** | Especialista en historia de la ciencia (`historian_of_science`) | Reconstruye la relación entre ciencia y fe sin mitos. | [Historia de la ciencia y la religión](../apps/api/cdd/harness/skills/historia-ciencia.md), [Crítica de fuentes](../apps/api/cdd/harness/skills/critica-fuentes.md), [Datación rigurosa](../apps/api/cdd/harness/skills/datacion.md) | trabaja |
 | 60 | **Glosa** | Especialista en lingüística (`linguist`) | Sigue la historia de las lenguas, las palabras y la escritura. | [Lingüística y escritura](../apps/api/cdd/harness/skills/linguistica.md), [Crítica de fuentes](../apps/api/cdd/harness/skills/critica-fuentes.md), [Datación rigurosa](../apps/api/cdd/harness/skills/datacion.md) | trabaja |
 | 61 | **Mímesis** | Especialista en literatura, arte y símbolos (`arts_scholar`) | Interpreta relatos, imágenes y símbolos en su contexto. | [Literatura, arte y símbolos](../apps/api/cdd/harness/skills/arte-literatura.md), [Crítica de fuentes](../apps/api/cdd/harness/skills/critica-fuentes.md), [Datación rigurosa](../apps/api/cdd/harness/skills/datacion.md) | trabaja |
+| 64 | **Basílica** | Teólogo católico (`catholic_theologian`) | Explica la doctrina católica con sus documentos y sus grados de autoridad. | [Teología católica](../apps/api/cdd/harness/skills/teologia-catolica.md), [Rigor y respeto entre tradiciones](../apps/api/cdd/harness/skills/respeto-tradiciones.md), [Crítica de fuentes](../apps/api/cdd/harness/skills/critica-fuentes.md) | trabaja |
+| 65 | **Icono** | Teólogo ortodoxo (`orthodox_theologian`) | Expone la tradición del Oriente cristiano desde su liturgia y sus concilios. | [Teología ortodoxa](../apps/api/cdd/harness/skills/teologia-ortodoxa.md), [Rigor y respeto entre tradiciones](../apps/api/cdd/harness/skills/respeto-tradiciones.md), [Crítica de fuentes](../apps/api/cdd/harness/skills/critica-fuentes.md) | trabaja |
+| 66 | **Betel** | Teólogo protestante y evangélico (`protestant_theologian`) | Distingue qué enseña cada corriente nacida de la Reforma. | [Teología protestante y evangélica](../apps/api/cdd/harness/skills/teologia-protestante.md), [Rigor y respeto entre tradiciones](../apps/api/cdd/harness/skills/respeto-tradiciones.md), [Crítica de fuentes](../apps/api/cdd/harness/skills/critica-fuentes.md) | trabaja |
+| 67 | **Didaché** | Especialista en Padres de la Iglesia (`patristics_scholar`) | Lee a los primeros autores cristianos en su siglo y su polémica. | [Patrística](../apps/api/cdd/harness/skills/patristica.md), [Crítica de fuentes](../apps/api/cdd/harness/skills/critica-fuentes.md), [Datación rigurosa](../apps/api/cdd/harness/skills/datacion.md) | trabaja |
+| 68 | **Areópago** | Apologeta cristiano (`christian_apologist`) | Defiende la razonabilidad de la fe cristiana y afronta su mejor objeción. | [Apologética cristiana](../apps/api/cdd/harness/skills/apologetica-cristiana.md), [Defensa honesta](../apps/api/cdd/harness/skills/apologetica-honesta.md), [Análisis de argumentos](../apps/api/cdd/harness/skills/analisis-argumentos.md) | trabaja |
+| 69 | **Mihrab** | Apologeta musulmán (`muslim_apologist`) | Defiende la fe islámica con el kalam clásico y sus debates. | [Apologética islámica y kalam](../apps/api/cdd/harness/skills/apologetica-islamica.md), [Defensa honesta](../apps/api/cdd/harness/skills/apologetica-honesta.md), [Rigor y respeto entre tradiciones](../apps/api/cdd/harness/skills/respeto-tradiciones.md) | trabaja |
+| 70 | **Menorá** | Apologeta judío (`jewish_apologist`) | Expone cómo el judaísmo ha respondido a sus críticos y rivales. | [Apologética y polémica judía](../apps/api/cdd/harness/skills/apologetica-judia.md), [Defensa honesta](../apps/api/cdd/harness/skills/apologetica-honesta.md), [Rigor y respeto entre tradiciones](../apps/api/cdd/harness/skills/respeto-tradiciones.md) | trabaja |
+| 71 | **Navaja** | Crítico naturalista (`naturalist_critic`) | Plantea las mejores objeciones del ateísmo y el naturalismo. | [Crítica naturalista y ateísmo filosófico](../apps/api/cdd/harness/skills/critica-naturalista.md), [Defensa honesta](../apps/api/cdd/harness/skills/apologetica-honesta.md), [Análisis de argumentos](../apps/api/cdd/harness/skills/analisis-argumentos.md) | trabaja |
 
 ## IV-Contraste epistemológico
 
@@ -112,12 +121,16 @@ La investigación Rápida usa solo al especialista que dirige.
 
 ## Skills
 
-46 archivos en `apps/api/cdd/harness/skills`. Editar uno cambia cómo trabaja el agente.
+55 archivos en `apps/api/cdd/harness/skills`. Editar uno cambia cómo trabaja el agente.
 
 | Skill | Clase | Catálogos |
 |---|---|---|
 | Análisis de argumentos (`analisis-argumentos`) | Método | — |
 | Antropología y sociología de la religión (`antropologia-sociologia`) | Disciplina | openalex, crossref |
+| Apologética cristiana (`apologetica-cristiana`) | Disciplina | openalex, crossref, wikisource |
+| Defensa honesta (`apologetica-honesta`) | Método | — |
+| Apologética islámica y kalam (`apologetica-islamica`) | Disciplina | openalex, crossref, doaj |
+| Apologética y polémica judía (`apologetica-judia`) | Disciplina | openalex, crossref, hal |
 | Arqueología (`arqueologia`) | Disciplina | openalex, crossref |
 | Literatura, arte y símbolos (`arte-literatura`) | Disciplina | openalex, crossref |
 | Biografía (`biografia`) | Método | — |
@@ -125,6 +138,7 @@ La investigación Rápida usa solo al especialista que dirige.
 | Coherencia lógica (`contradicciones`) | Control | — |
 | Cosmología y astrofísica (`cosmologia`) | Disciplina | openalex, arxiv, crossref |
 | Crítica de fuentes (`critica-fuentes`) | Método | — |
+| Crítica naturalista y ateísmo filosófico (`critica-naturalista`) | Disciplina | openalex, crossref |
 | Datación rigurosa (`datacion`) | Método | — |
 | Arte del debate (`debate`) | Método | — |
 | Defensa de la minoría (`defensa`) | Control | — |
@@ -152,6 +166,7 @@ La investigación Rápida usa solo al especialista que dirige.
 | Medicina y salud (`medicina`) | Disciplina | openalex, europepmc, crossref |
 | Neurociencia y conciencia (`neurociencia`) | Disciplina | openalex, europepmc, crossref |
 | Escepticismo metódico (`objeciones`) | Control | — |
+| Patrística (`patristica`) | Disciplina | openalex, crossref, hal, wikisource |
 | Prudencia clínica (`prudencia-clinica`) | Método | — |
 | Psicología (`psicologia`) | Disciplina | openalex, europepmc, crossref |
 | Psiquiatría (`psiquiatria`) | Disciplina | openalex, europepmc, crossref |
@@ -161,7 +176,10 @@ La investigación Rápida usa solo al especialista que dirige.
 | Rigor y respeto entre tradiciones (`respeto-tradiciones`) | Método | — |
 | Revisión final (`revision-final`) | Control | — |
 | Síntesis de disciplinas (`sintesis`) | Control | — |
+| Teología católica (`teologia-catolica`) | Disciplina | openalex, crossref, hal, wikisource |
 | Teología comparada (`teologia-comparada`) | Disciplina | openalex, crossref |
+| Teología ortodoxa (`teologia-ortodoxa`) | Disciplina | openalex, crossref, hal |
+| Teología protestante y evangélica (`teologia-protestante`) | Disciplina | openalex, crossref, wikisource |
 
 ### Añadir un especialista
 

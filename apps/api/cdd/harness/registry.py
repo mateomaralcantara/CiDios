@@ -107,6 +107,22 @@ SPECIALISTS: list[tuple[int, str, str, str, str, tuple[str, ...]]] = [
      ("linguistica", "critica-fuentes", "datacion")),
     (61, "arts_scholar", "Mímesis", "Especialista en literatura, arte y símbolos", "Interpreta relatos, imágenes y símbolos en su contexto.",
      ("arte-literatura", "critica-fuentes", "datacion")),
+    (64, "catholic_theologian", "Basílica", "Teólogo católico", "Explica la doctrina católica con sus documentos y sus grados de autoridad.",
+     ("teologia-catolica", "respeto-tradiciones", "critica-fuentes")),
+    (65, "orthodox_theologian", "Icono", "Teólogo ortodoxo", "Expone la tradición del Oriente cristiano desde su liturgia y sus concilios.",
+     ("teologia-ortodoxa", "respeto-tradiciones", "critica-fuentes")),
+    (66, "protestant_theologian", "Betel", "Teólogo protestante y evangélico", "Distingue qué enseña cada corriente nacida de la Reforma.",
+     ("teologia-protestante", "respeto-tradiciones", "critica-fuentes")),
+    (67, "patristics_scholar", "Didaché", "Especialista en Padres de la Iglesia", "Lee a los primeros autores cristianos en su siglo y su polémica.",
+     ("patristica", "critica-fuentes", "datacion")),
+    (68, "christian_apologist", "Areópago", "Apologeta cristiano", "Defiende la razonabilidad de la fe cristiana y afronta su mejor objeción.",
+     ("apologetica-cristiana", "apologetica-honesta", "analisis-argumentos")),
+    (69, "muslim_apologist", "Mihrab", "Apologeta musulmán", "Defiende la fe islámica con el kalam clásico y sus debates.",
+     ("apologetica-islamica", "apologetica-honesta", "respeto-tradiciones")),
+    (70, "jewish_apologist", "Menorá", "Apologeta judío", "Expone cómo el judaísmo ha respondido a sus críticos y rivales.",
+     ("apologetica-judia", "apologetica-honesta", "respeto-tradiciones")),
+    (71, "naturalist_critic", "Navaja", "Crítico naturalista", "Plantea las mejores objeciones del ateísmo y el naturalismo.",
+     ("critica-naturalista", "apologetica-honesta", "analisis-argumentos")),
 ]
 
 
@@ -152,6 +168,11 @@ AGENTS: list[AgentSpec] = [
                "Excluir obras retractadas"), "1.0.0", unit_cost_usd=0.005),
     AgentSpec(9, "repository_connector", B, "Conector de repositorios", "operational", "deterministic", ("connectors.query",), "Council", "Libraries{sources[], checked[]}",
               ("Declarar qué bibliotecas no respondieron",), "1.0.0"),
+    AgentSpec(72, "web_harvester", B, "Recolectora web", "operational", "deterministic", ("web.fetch", "library.write"),
+              "HarvestTask{seeds[], scope, limits}", "Document[]",
+              ("Obedecer robots.txt y las pausas que pide cada sitio", "No guardar textos sin licencia abierta o permiso declarado",
+               "No saltar accesos restringidos, muros de pago ni captchas"), "1.0.0",
+              nick="Rut", mission="Recorre los sitios que se le indican y lleva sus textos libres a tu biblioteca."),
     AgentSpec(10, "license_analyst", B, "Analizador de licencias", "operational", "deterministic", ("licenses.read",), "VerifiedClaims{claims[]}", "Licenses{works_by_license, blocked_evidence[]}",
               ("Lo que no se puede citar no se muestra",), "1.0.0"),
     AgentSpec(11, "identifier_normalizer", B, "Normalizador de identificadores", "operational", "deterministic", (), "Bibliography", "Works{distinct_works, same_work[]}",
@@ -275,6 +296,9 @@ assert len(BY_CODE) == len(AGENTS) == len({a.nick for a in AGENTS}) == len({a.nu
 OPERATIONAL = [a for a in AGENTS if a.status == "operational"]
 
 # Especialista (familia III) que analiza cada área con el LLM
+# Trabajan fuera de las investigaciones: el planificador nunca les asigna tareas
+STANDALONE = {"web_harvester"}
+
 AREA_SPECIALIST: dict[str, str] = {
     "biblia-manuscritos-critica-textual": "biblical_historian", "historia-antigua-arqueologia": "archaeologist",
     "teologia-comparada": "comparative_theologian", "religiones-del-mundo": "comparative_theologian",

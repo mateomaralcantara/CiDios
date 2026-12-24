@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -12,10 +13,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .api.debates import router as debates
+from .api.harvest import router as harvest
 from .api.v1 import admin, review, router
 from .config import get_settings
 from .db import DatabaseMisconfigured, DatabaseUnavailable, check_connection, close_pool, get_pool
 from .harness.engine import Worker
+from .harvest.service import Harvester
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 STARTED_AT = time.time()
@@ -35,10 +38,14 @@ async def lifespan(app: FastAPI):
         logging.getLogger("cdd").error("Arranque en modo degradado, sin base de datos: %s", e)
     get_pool()
     worker = None
+    stop_harvest = threading.Event()
     if s.run_worker_in_api:
         worker = Worker(s.worker_poll_interval_s)
         worker.start()
+        for _ in range(3):
+            Harvester(stop_harvest).start()
     yield
+    stop_harvest.set()
     if worker:
         worker.stop()
         worker.join(timeout=5)
@@ -116,5 +123,6 @@ app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, al
 
 app.include_router(router)
 app.include_router(debates)
+app.include_router(harvest)
 app.include_router(admin)
 app.include_router(review)
